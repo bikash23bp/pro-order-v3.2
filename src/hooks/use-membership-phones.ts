@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all";
 
 /** Last-11-digit normalization, matches orders.phone_normalized */
 export function normalizePhone(phone: string | null | undefined): string {
@@ -16,9 +17,9 @@ async function load(): Promise<Set<string>> {
   if (cache) return cache;
   if (inflight) return inflight;
   inflight = (async () => {
-    const { data } = await supabase.from("membership_customers").select("phone");
+    const data = await fetchAllRows(() => supabase.from("membership_customers").select("phone").order("id"));
     const s = new Set<string>();
-    for (const r of data ?? []) {
+    for (const r of data) {
       const n = normalizePhone((r as { phone: string }).phone);
       if (n) s.add(n);
     }
