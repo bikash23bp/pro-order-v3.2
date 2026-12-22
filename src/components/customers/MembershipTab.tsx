@@ -6,7 +6,7 @@ import { Search, Loader2, Upload, Download, FileDown, Pencil, Plus, UserPlus, Tr
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useMembershipDiscount, invalidateMembershipDiscount } from "@/hooks/use-membership-phones";
-import { listCustomers, type CustomerStat, bulkCreateFollowUpTasks, listFollowUpAssignees } from "@/lib/customers.functions";
+import { type CustomerStat, bulkCreateFollowUpTasks, listFollowUpAssignees } from "@/lib/customers.functions";
 import { sendBulkCustomerSms } from "@/lib/sms.functions";
 import { sendBulkWhatsapp, getWhatsappSettings } from "@/lib/marketing.functions";
 import { listTelesalesStaff, assignSystemCustomersToTelesales } from "@/lib/telesales.functions";
@@ -33,6 +33,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAllCustomers } from "@/hooks/use-all-customers";
+import { LoadStatus } from "@/components/customers/LoadStatus";
+import { inBatches, sumBy } from "@/lib/fetch-all";
 import { PAGE_SIZES, DATE_LABEL, type DatePreset } from "./shared";
 
 type MemberForm = {
@@ -52,7 +55,7 @@ const emptyMember: MemberForm = {
 
 export function MembershipTab() {
   const fetchList = useServerFn(listMembershipCustomers);
-  const fetchAll = useServerFn(listCustomers);
+  const source = useAllCustomers();
   const addFn = useServerFn(addMembershipCustomer);
   const updateFn = useServerFn(updateMembershipCustomer);
   const removeFn = useServerFn(removeMembershipCustomer);
@@ -88,8 +91,8 @@ export function MembershipTab() {
   const [form, setForm] = useState<MemberForm>(emptyMember);
   const [saving, setSaving] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
-  const [allCust, setAllCust] = useState<CustomerStat[]>([]);
-  const [allCustLoading, setAllCustLoading] = useState(false);
+  const allCust = source.rows;
+  const allCustLoading = source.loading && !source.complete;
   const [allCustQ, setAllCustQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [assigning, setAssigning] = useState(false);
@@ -194,7 +197,9 @@ export function MembershipTab() {
     if (selectedContacts.length === 0 || !smsMsg.trim()) return;
     setSmsSending(true);
     try {
-      const res = await sendSms({ data: { contacts: selectedContacts, message: smsMsg.trim() } });
+      const list = selectedContacts;
+      const parts: any[] = await inBatches(list, 200, (slice) => sendSms({ data: { contacts: slice, message: smsMsg.trim() } }));
+      const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setSmsOpen(false); setSmsMsg(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -205,7 +210,8 @@ export function MembershipTab() {
     if (selectedContacts.length === 0 || !waMsg.trim()) return;
     setWaSending(true);
     try {
-      const res = await sendWa({ data: { recipients: selectedContacts, message: waMsg.trim() } });
+      const parts: any[] = await inBatches(selectedContacts, 200, (slice) => sendWa({ data: { recipients: slice, message: waMsg.trim() } }));
+      const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setWaOpen(false); setWaMsg(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -216,12 +222,9 @@ export function MembershipTab() {
     if (selectedContacts.length === 0) return;
     setTeleSaving(true);
     try {
-      const res = await assignTele({
-        data: {
-          customers: selectedRows.map((r) => ({ name: r.name, phone: r.phone, address: r.address })),
-          assignedTo: teleAssignee || null,
-        },
-      });
+      const parts: any[] = await inBatches(selectedRows.map((r) => ({ name: r.name, phone: r.phone, address: r.address })), 1000, (slice) =>
+        assignTele({ data: { customers: slice, assignedTo: teleAssignee || null } }));
+      const res = { created: sumBy(parts, (p) => p.created), updated: sumBy(parts, (p) => p.updated) };
       toast.success(`Telesales: ${res.created} created, ${res.updated} updated`);
       setTeleOpen(false); setTeleAssignee(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -234,14 +237,9 @@ export function MembershipTab() {
     }
     setTaskSaving(true);
     try {
-      const res = await createTasks({
-        data: {
-          title: taskTitle.trim(),
-          description: taskDesc.trim() || null,
-          assigned_to: taskAssignee,
-          customers: selectedRows.map((r) => ({ name: r.name, phone: r.phone })),
-        },
-      });
+      const parts: any[] = await inBatches(selectedRows.map((r) => ({ name: r.name, phone: r.phone })), 500, (slice) =>
+        createTasks({ data: { title: taskTitle.trim(), description: taskDesc.trim() || null, assigned_to: taskAssignee, customers: slice } }));
+      const res = { created: sumBy(parts, (p) => p.created) };
       toast.success(`${res.created} টি follow-up task তৈরি হয়েছে`);
       setTaskOpen(false); setTaskDesc(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -300,15 +298,6 @@ export function MembershipTab() {
   const openAssign = async () => {
     setAssignOpen(true);
     setPicked(new Set());
-    if (allCust.length === 0) {
-      setAllCustLoading(true);
-      try {
-        const res = await fetchAll({ data: { page: 1, limit: 5000, enrich: false } });
-        setAllCust(res.rows);
-      }
-      catch (e) { toast.error(e instanceof Error ? e.message : "Failed to load customers"); }
-      finally { setAllCustLoading(false); }
-    }
   };
 
   const memberPhones = useMemo(() => new Set(rows.map((r) => r.phone.replace(/\D/g, "").slice(-11))), [rows]);
@@ -326,13 +315,14 @@ export function MembershipTab() {
     if (items.length === 0) return toast.error("Select at least one customer");
     setAssigning(true);
     try {
-      const res = await bulkFn({
+      const parts: any[] = await inBatches(items, 500, (slice) => bulkFn({
         data: {
-          customers: items.map((c) => ({
+          customers: slice.map((c) => ({
             name: c.name, phone: c.phone, email: c.email, address: c.address,
           })),
         },
-      });
+      }));
+      const res = { inserted: sumBy(parts, (p) => p.inserted) };
       toast.success(`Added ${res.inserted} member(s)`);
       setAssignOpen(false);
       load();
@@ -605,6 +595,11 @@ export function MembershipTab() {
                 </Button>
               </div>
             </div>
+          )}
+          {filtered.length > paged.length && (
+            <Button size="sm" variant="link" className="px-0" onClick={() => setSelected(new Set(filtered.map((r) => r.phone)))}>
+              ফিল্টার করা সব {filtered.length} জনকে সিলেক্ট করুন
+            </Button>
           )}
         </CardHeader>
         <CardContent className="p-0">

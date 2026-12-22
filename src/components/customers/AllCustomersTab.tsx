@@ -5,7 +5,7 @@ import { parseSpreadsheet } from "@/lib/spreadsheet-parse";
 import { Search, Crown, Send, Loader2, Upload, Download, FileDown, Pencil, X, MessageCircle, PhoneCall, ListChecks, ShieldAlert } from "lucide-react";
 import { BlockCustomerDialog } from "@/components/customers/BlockCustomerDialog";
 import { MemberBadge } from "@/components/MemberBadge";
-import { listCustomers, getCustomersForExport, type CustomerStat, bulkCreateFollowUpTasks, listFollowUpAssignees } from "@/lib/customers.functions";
+import { type CustomerStat, bulkCreateFollowUpTasks, listFollowUpAssignees } from "@/lib/customers.functions";
 import { sendCustomSms, sendBulkCustomerSms } from "@/lib/sms.functions";
 import { sendBulkWhatsapp, getWhatsappSettings } from "@/lib/marketing.functions";
 import { listTelesalesStaff, assignSystemCustomersToTelesales } from "@/lib/telesales.functions";
@@ -24,14 +24,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAllCustomers } from "@/hooks/use-all-customers";
+import { LoadStatus } from "@/components/customers/LoadStatus";
+import { inBatches, sumBy } from "@/lib/fetch-all";
 import { PAGE_SIZES, DATE_LABEL, rangeFor, type DatePreset } from "./shared";
 
 type Staff = { id: string; name: string };
 type Assignee = { id: string; display_name: string; email: string | null; role: string };
 
 export function AllCustomersTab({ customerType }: { customerType?: "retail" | "wholesale" } = {}) {
-  const fetchList = useServerFn(listCustomers);
-  const exportFn = useServerFn(getCustomersForExport);
+  const source = useAllCustomers();
   const sendSms = useServerFn(sendCustomSms);
   const sendBulk = useServerFn(sendBulkCustomerSms);
   const sendWa = useServerFn(sendBulkWhatsapp);
@@ -41,8 +43,11 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const fetchAssignees = useServerFn(listFollowUpAssignees);
   const createTasks = useServerFn(bulkCreateFollowUpTasks);
   const [importOpen, setImportOpen] = useState(false);
-  const [rows, setRows] = useState<CustomerStat[]>([]);
-  const [loading, setLoading] = useState(true);
+  const rows = useMemo(
+    () => customerType ? source.rows.filter((r) => r.is_wholesale === (customerType === "wholesale")) : source.rows,
+    [source.rows, customerType],
+  );
+  const loading = source.loading && source.rows.length === 0;
   const [q, setQ] = useState("");
   const [smsTo, setSmsTo] = useState<CustomerStat | null>(null);
   const [smsMessage, setSmsMessage] = useState("");
@@ -86,40 +91,12 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const [taskAssignee, setTaskAssignee] = useState<string>("");
   const [taskSaving, setTaskSaving] = useState(false);
 
-  const [total, setTotal] = useState(0);
   const [qDebounced, setQDebounced] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setQDebounced(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const [from, to] = rangeFor(datePreset, customFrom, customTo);
-      const res = await fetchList({
-        data: {
-          page,
-          limit: pageSize,
-          q: qDebounced || null,
-          from: from ? from.toISOString() : null,
-          to: to ? to.toISOString() : null,
-          customerType: customerType ?? null,
-        },
-      });
-      setRows(res.rows);
-      setTotal(res.total);
-    }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Failed to load"); }
-    finally { setLoading(false); }
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [page, pageSize, qDebounced, datePreset, customFrom, customTo, customerType]);
-  useEffect(() => {
-    const h = () => { load(); };
-    window.addEventListener("customers:refresh", h);
-    return () => window.removeEventListener("customers:refresh", h);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const load = source.reload;
 
   useEffect(() => {
     fetchWaSettings()
@@ -130,9 +107,8 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   }, []);
 
   // Reset to page 1 whenever filters / search change
-  useEffect(() => { setPage(1); }, [qDebounced, datePreset, customFrom, customTo, pageSize, sourceFilter, productFilter, discountFilter, tagFilter]);
+  useEffect(() => { setPage(1); }, [qDebounced, datePreset, customFrom, customTo, pageSize, sourceFilter, productFilter, discountFilter, tagFilter, customerType]);
 
-  // Source/product dropdowns: derived from visible page (limitation: not global).
   const allSources = useMemo(() => {
     const s = new Set<string>();
     rows.forEach((r) => r.sources.forEach((x) => s.add(x)));
@@ -145,9 +121,20 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     return Array.from(s).sort();
   }, [rows]);
 
-  // Server already handled q + date + pagination; remaining filters apply on visible page only.
+  // Search and every filter run over ALL customers, not just the visible page.
   const filtered = useMemo(() => {
+    const s = qDebounced.toLowerCase();
+    const digits = s.replace(/\D/g, "");
+    const needle = digits.length >= 8 ? digits.slice(-8) : digits.length >= 3 ? digits : s;
+    const [from, to] = rangeFor(datePreset, customFrom, customTo);
     return rows.filter((r) => {
+      if (s && !((r.name ?? "").toLowerCase().includes(s) || (r.email ?? "").toLowerCase().includes(s) || r.phone.includes(needle))) return false;
+      if (from || to) {
+        if (!r.last_order_at) return false;
+        const d = new Date(r.last_order_at);
+        if (from && d < from) return false;
+        if (to && d > to) return false;
+      }
       if (sourceFilter !== "all" && !r.sources.includes(sourceFilter)) return false;
       if (productFilter !== "all" && !r.products.includes(productFilter)) return false;
       if (discountFilter === "with" && !r.has_discount) return false;
@@ -155,10 +142,12 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
       if (tagFilter !== "all" && !(r.tags ?? []).includes(tagFilter as CustomerTag)) return false;
       return true;
     });
-  }, [rows, sourceFilter, productFilter, discountFilter, tagFilter]);
+  }, [rows, qDebounced, datePreset, customFrom, customTo, sourceFilter, productFilter, discountFilter, tagFilter]);
 
+  const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const paged = filtered;
+  useEffect(() => { if (page > totalPages && source.complete) setPage(1); }, [page, totalPages, source.complete]);
+  const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
 
   const pageAllSelected = paged.length > 0 && paged.every((r) => selected.has(r.phone));
   const toggleAll = () => {
@@ -201,7 +190,9 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     if (contacts.length === 0 || !bulkMessage.trim()) return;
     setBulkSending(true);
     try {
-      const res = await sendBulk({ data: { contacts, message: bulkMessage.trim() } });
+      const list = contacts;
+      const parts: any[] = await inBatches(list, 200, (slice) => sendBulk({ data: { contacts: slice, message: bulkMessage.trim() } }));
+      const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setBulkOpen(false); setBulkMessage(""); setSelected(new Set());
     } catch (e) {
@@ -222,7 +213,8 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     if (selectedContacts.length === 0 || !waMsg.trim()) return;
     setWaSending(true);
     try {
-      const res = await sendWa({ data: { recipients: selectedContacts, message: waMsg.trim() } });
+      const parts: any[] = await inBatches(selectedContacts, 200, (slice) => sendWa({ data: { recipients: slice, message: waMsg.trim() } }));
+      const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setWaOpen(false); setWaMsg(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -233,12 +225,9 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     if (selectedContacts.length === 0) return;
     setTeleSaving(true);
     try {
-      const res = await assignTele({
-        data: {
-          customers: selectedRows.map((r) => ({ name: r.name, phone: r.phone, address: r.address })),
-          assignedTo: teleAssignee || null,
-        },
-      });
+      const parts: any[] = await inBatches(selectedRows.map((r) => ({ name: r.name, phone: r.phone, address: r.address })), 1000, (slice) =>
+        assignTele({ data: { customers: slice, assignedTo: teleAssignee || null } }));
+      const res = { created: sumBy(parts, (p) => p.created), updated: sumBy(parts, (p) => p.updated) };
       toast.success(`Telesales: ${res.created} created, ${res.updated} updated`);
       setTeleOpen(false); setTeleAssignee(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -251,14 +240,9 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     }
     setTaskSaving(true);
     try {
-      const res = await createTasks({
-        data: {
-          title: taskTitle.trim(),
-          description: taskDesc.trim() || null,
-          assigned_to: taskAssignee,
-          customers: selectedRows.map((r) => ({ name: r.name, phone: r.phone })),
-        },
-      });
+      const parts: any[] = await inBatches(selectedRows.map((r) => ({ name: r.name, phone: r.phone })), 500, (slice) =>
+        createTasks({ data: { title: taskTitle.trim(), description: taskDesc.trim() || null, assigned_to: taskAssignee, customers: slice } }));
+      const res = { created: sumBy(parts, (p) => p.created) };
       toast.success(`${res.created} টি follow-up task তৈরি হয়েছে`);
       setTaskOpen(false); setTaskDesc(""); setSelected(new Set());
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -266,18 +250,9 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   };
 
   const getExportRows = async () => {
-    const useSelection = selected.size > 0;
-    const [from, to] = rangeFor(datePreset, customFrom, customTo);
-    const all = await exportFn({
-      data: useSelection
-        ? { phones: Array.from(selected) }
-        : {
-            q: qDebounced || null,
-            from: from ? from.toISOString() : null,
-            to: to ? to.toISOString() : null,
-          },
-    });
-    return all.map((r: any) => ({
+    if (!source.complete) throw new Error("সব কাস্টমার লোড শেষ হলে Export করুন");
+    const all = selected.size > 0 ? rows.filter((r) => selected.has(r.phone)) : filtered;
+    return all.map((r) => ({
       Name: r.name ?? "",
       Phone: r.phone,
       Email: r.email ?? "",
@@ -427,6 +402,12 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                 </Button>
               </div>
             </div>
+          )}
+          <LoadStatus loaded={source.rows.length} total={source.total} loading={source.loading} complete={source.complete} error={source.error} onRetry={source.reload} />
+          {filtered.length > paged.length && (
+            <Button size="sm" variant="link" className="px-0" onClick={() => setSelected(new Set(filtered.map((r) => r.phone)))}>
+              ফিল্টার করা সব {filtered.length} জনকে সিলেক্ট করুন
+            </Button>
           )}
         </CardHeader>
         <CardContent className="p-0">
