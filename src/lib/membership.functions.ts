@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { fetchAllRows } from "@/lib/fetch-all";
 
 export type MembershipCustomer = {
   id: string;
@@ -38,12 +39,13 @@ export const listMembershipCustomers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase } = context;
-    const { data: members, error } = await supabase
-      .from("membership_customers")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(5000);
-    if (error) throw new Error(error.message);
+    const members = await fetchAllRows(() =>
+      supabase
+        .from("membership_customers")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id"),
+    );
 
     type Agg = {
       total_orders: number;
@@ -67,12 +69,14 @@ export const listMembershipCustomers = createServerFn({ method: "GET" })
       const chunk = 300;
       for (let i = 0; i < memberPhones.length; i += chunk) {
         const slice = memberPhones.slice(i, i + chunk);
-        const { data: orders, error: oe } = await supabase
-          .from("orders")
-          .select("customer_phone, phone_normalized, source, status, discount_amount, total_amount, created_at, order_items(products(name))")
-          .in("phone_normalized", slice);
-        if (oe) throw new Error(oe.message);
-        for (const o of (orders ?? []) as any[]) {
+        const orders = await fetchAllRows(() =>
+          supabase
+            .from("orders")
+            .select("customer_phone, phone_normalized, source, status, discount_amount, total_amount, created_at, order_items(products(name))")
+            .in("phone_normalized", slice)
+            .order("id"),
+        );
+        for (const o of orders as any[]) {
           const key = (o.phone_normalized || normalizePhone(o.customer_phone ?? "")) as string;
           if (!key) continue;
           let a = byPhone.get(key);
