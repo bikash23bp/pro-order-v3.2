@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { CustomerTag } from "@/lib/tags.functions";
+import { fetchAllRows } from "@/lib/fetch-all";
 
 export type CustomerTagDetail = {
   tag: CustomerTag;
@@ -59,7 +60,7 @@ export const listCustomers = createServerFn({ method: "POST" })
     z
       .object({
         page: z.number().int().min(1).default(1),
-        limit: z.number().int().min(1).max(5000).default(25),
+        limit: z.number().int().min(1).max(1000).default(25),
         q: z.string().trim().max(128).optional().nullable(),
         from: z.string().optional().nullable(),
         to: z.string().optional().nullable(),
@@ -77,7 +78,8 @@ export const listCustomers = createServerFn({ method: "POST" })
     const sortBy = SORT_COLS.has(data.sortBy ?? "") ? (data.sortBy as string) : "total_spent";
     const sortDir = data.sortDir ?? "desc";
 
-    let q = supabase.from("customer_stats").select("*");
+    const buildQuery = () => {
+    let q = supabase.from("customer_stats").select("*", { count: "exact" });
     if (data.q) {
       const s = data.q.replace(/[%_,]/g, " ").trim();
       if (s) {
@@ -100,17 +102,24 @@ export const listCustomers = createServerFn({ method: "POST" })
       q = q.or("is_wholesale.is.null,is_wholesale.eq.false");
     }
 
-    const from = (page - 1) * limit;
-    const to = from + limit;
-    const [{ data: rawRows, error }, t] = await Promise.all([
-      q.order(sortBy, { ascending: sortDir === "asc", nullsFirst: false }).range(from, to),
-      getThresholds(supabase),
-    ]);
-    if (error) throw new Error(error.message);
+    return q
+      .order(sortBy, { ascending: sortDir === "asc", nullsFirst: false })
+      .order("phone", { ascending: true }); // tie-breaker: keeps pages stable
+    };
 
-    const fetchedRows = (rawRows ?? []) as any[];
-    const hasMore = fetchedRows.length > limit;
-    const rows = fetchedRows.slice(0, limit);
+    const from = (page - 1) * limit;
+    const t = await getThresholds(supabase);
+    const rows: any[] = [];
+    let total = 0;
+    while (rows.length < limit) {
+      const { data: chunk, error, count } = await buildQuery().range(from + rows.length, from + limit - 1);
+      // PGRST103 = asked for a page past the end
+      if (error && error.code !== "PGRST103") throw new Error(error.message);
+      total = count ?? total;
+      if (!chunk?.length) break;
+      rows.push(...chunk);
+      if (from + rows.length >= total) break;
+    }
 
     const phones = rows.map((r) => r.phone).filter(Boolean);
     let enrich: Record<string, { sources: string[]; products: string[]; has_discount: boolean; tags: CustomerTag[]; tag_details: CustomerTagDetail[] }> = {};
@@ -134,32 +143,40 @@ export const listCustomers = createServerFn({ method: "POST" })
       } as CustomerStat;
     });
 
-    return { rows: out, total: hasMore ? from + limit + 1 : from + out.length };
+    return { rows: out, total };
   });
 
 async function enrichPhones(supabase: any, phones: string[]) {
   const chunks: string[][] = [];
-  for (let i = 0; i < phones.length; i += 300) chunks.push(phones.slice(i, i + 300));
-  const ordersChunks = await Promise.all(
-    chunks.map((ch) =>
-      supabase
-        .from("orders")
-        .select("phone_normalized, source, order_source_id, discount_amount, order_items(products(name))")
-        .in("phone_normalized", ch),
-    ),
-  );
-  const tagsChunks = await Promise.all(
-    chunks.map((ch) =>
-      supabase
-        .from("customer_tags")
-        .select("phone, tag, created_at, created_by")
-        .in("phone", ch)
-        .order("created_at", { ascending: false }),
-    ),
-  );
+  for (let i = 0; i < phones.length; i += 200) chunks.push(phones.slice(i, i + 200));
+  const orders: any[] = [];
+  const tags: any[] = [];
+  // One chunk at a time to stay within the server's parallel request limits.
+  for (const ch of chunks) {
+    const [o, tg] = await Promise.all([
+      fetchAllRows(() =>
+        supabase
+          .from("orders")
+          .select("phone_normalized, source, order_source_id, discount_amount, order_items(products(name))")
+          .in("phone_normalized", ch)
+          .order("id"),
+      ),
+      fetchAllRows(() =>
+        supabase
+          .from("customer_tags")
+          .select("phone, tag, created_at, created_by")
+          .in("phone", ch)
+          .order("created_at", { ascending: false })
+          .order("phone")
+          .order("tag"),
+      ),
+    ]);
+    orders.push(...o);
+    tags.push(...tg);
+  }
   const sourcesRes = await supabase.from("order_sources").select("id, name");
-  const ordersRes = { data: ordersChunks.flatMap((r: any) => r.data ?? []) };
-  const tagsRes = { data: tagsChunks.flatMap((r: any) => r.data ?? []) };
+  const ordersRes = { data: orders };
+  const tagsRes = { data: tags };
 
   const sourceNameById = new Map<string, string>();
   for (const s of (sourcesRes.data ?? []) as any[]) {
@@ -351,13 +368,15 @@ export const getVipPhones = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase } = context;
     const t = await getThresholds(supabase);
-    const { data } = await supabase
-      .from("customer_stats")
-      .select("phone, completed_orders, total_spent")
-      .or(`completed_orders.gte.${t.orders},total_spent.gte.${t.spend}`)
-      .limit(20000);
+    const data = await fetchAllRows(() =>
+      supabase
+        .from("customer_stats")
+        .select("phone, completed_orders, total_spent")
+        .or(`completed_orders.gte.${t.orders},total_spent.gte.${t.spend}`)
+        .order("phone"),
+    );
     const set = new Set<string>();
-    (data ?? []).forEach((r: any) => set.add(r.phone));
+    data.forEach((r: any) => set.add(r.phone));
     return Array.from(set);
   });
 
@@ -416,13 +435,14 @@ export const getRepeatCustomerStats = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
-    let q = supabase.from("orders").select("customer_phone, created_at").not("customer_phone", "is", null);
-    if (data.from) q = q.gte("created_at", data.from);
-    if (data.to) q = q.lte("created_at", data.to);
-    const { data: rows, error } = await q.limit(50000);
-    if (error) throw new Error(error.message);
+    const rows = await fetchAllRows(() => {
+      let q = supabase.from("orders").select("customer_phone, created_at").not("customer_phone", "is", null);
+      if (data.from) q = q.gte("created_at", data.from);
+      if (data.to) q = q.lte("created_at", data.to);
+      return q.order("id");
+    });
     const counts = new Map<string, number>();
-    for (const r of (rows ?? []) as any[]) {
+    for (const r of rows as any[]) {
       const p = (r.customer_phone ?? "").trim();
       if (!p) continue;
       counts.set(p, (counts.get(p) ?? 0) + 1);
