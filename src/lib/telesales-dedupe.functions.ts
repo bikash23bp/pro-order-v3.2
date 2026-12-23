@@ -10,7 +10,7 @@ const BATCH = 1000;
 
 /** "all" staff, one staff id, or "unassigned" (rows that belong to nobody). */
 const input = (v: unknown) =>
-  z.object({ target: z.union([z.literal("all"), z.literal("unassigned"), z.string().uuid()]) }).parse(v);
+  z.object({ target: z.union([z.literal("all"), z.literal("unassigned"), z.literal("blocked"), z.string().uuid()]) }).parse(v);
 
 const phoneKey = (phone: string | null | undefined) => {
   const digits = (phone ?? "").replace(/\D/g, "");
@@ -21,6 +21,31 @@ async function findExtras(supabase: any, userId: string, target: string) {
   const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
   if (!(roles ?? []).some((r: any) => r.role === "admin" || r.role === "business_owner")) {
     throw new Error("Only admins can remove duplicate assignments");
+  }
+
+  if (target === "blocked") {
+    const blocked = await fetchAllRows<any>(() =>
+      supabase.from("blocked_customers").select("phone_normalized").not("phone_normalized", "is", null).order("id"),
+    );
+    const keys = new Set(blocked.map((b) => String(b.phone_normalized).replace(/\D/g, "").slice(-10)));
+    const people = await fetchAllRows<any>(() => supabase.from("imported_customers").select("id, name, phone").order("id"));
+    const hit = new Map<string, { name: string | null; phone: string }>(
+      people.filter((c) => keys.has(String(c.phone).replace(/\D/g, "").slice(-10))).map((c) => [c.id, c]),
+    );
+    const all = await fetchAllRows<any>(() =>
+      supabase
+        .from("telesales_assignments")
+        .select("id, customer_id, assigned_to, status, last_action, last_contacted_at, note, order_id, created_at")
+        .is("order_id", null)
+        .order("id"),
+    );
+    const extras: (DedupeRow & { name: string | null; phone: string })[] = all
+      .filter((a) => hit.has(a.customer_id))
+      .map((a) => {
+        const c = hit.get(a.customer_id)!;
+        return { ...a, staff: a.assigned_to ?? "", key: a.customer_id, name: c.name, phone: c.phone };
+      });
+    return { total: extras.length, extras };
   }
 
   if (target === "unassigned") {
@@ -120,7 +145,12 @@ export const removeDuplicates = createServerFn({ method: "POST" })
     for (const [staff, ids] of byStaff) {
       let deleted = 0;
       for (let i = 0; i < ids.length; i += CHUNK) {
-        deleted += await removeAssignments(supabaseAdmin, ids.slice(i, i + CHUNK), staff || null);
+        deleted += await removeAssignments(
+          supabaseAdmin,
+          ids.slice(i, i + CHUNK),
+          // blocked customers are removed no matter who holds them
+          data.target === "blocked" ? undefined : staff || null,
+        );
       }
       count += deleted;
       if (deleted) {

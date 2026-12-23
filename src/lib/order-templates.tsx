@@ -480,7 +480,7 @@ function DesktopCardPremium(p: OrderTemplateProps) {
         <div className="space-y-2 min-w-0">
           <CustomerBadges {...p} />
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-            <a href={`tel:${order.customer_phone.replace(/\D/g, "")}`} className="inline-flex items-center gap-1 hover:text-foreground truncate">
+            <a data-phone-text href={`tel:${order.customer_phone.replace(/\D/g, "")}`} className="inline-flex items-center gap-1 hover:text-foreground truncate">
               <Phone className="h-3 w-3 shrink-0" />{order.customer_phone}
             </a>
           </div>
@@ -587,7 +587,7 @@ function DesktopSplitPanel(p: OrderTemplateProps) {
         </div>
         <CustomerBadges {...p} />
         <div className="text-xs text-muted-foreground min-w-0">
-          <a href={`tel:${order.customer_phone.replace(/\D/g, "")}`} className="inline-flex items-center gap-1 truncate">
+          <a data-phone-text href={`tel:${order.customer_phone.replace(/\D/g, "")}`} className="inline-flex items-center gap-1 truncate">
             <Phone className="h-3 w-3 shrink-0" />{order.customer_phone}
           </a>
         </div>
