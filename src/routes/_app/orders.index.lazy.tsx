@@ -31,7 +31,7 @@ import { DuplicateBadge } from "@/components/orders/DuplicateBadge";
 import { CancelReasonDialog } from "@/components/orders/CancelReasonDialog";
 import { listAllTagsByPhone, normalizePhoneKey, CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { getDuplicatePhones } from "@/lib/duplicates.functions";
-import { normalizePhoneClient } from "@/lib/duplicates.shared";
+import { normalizePhoneClient, isSteadfastOrder } from "@/lib/duplicates.shared";
 import { sendOrderStatusSms, sendBulkOrderSms } from "@/lib/sms.functions";
 import { syncWooOrders } from "@/lib/woo-sync.functions";
 import { exportOrdersPage, getOrderCountsPage, getOrderFilterOptions, getOrderListFlags, listOrdersPage } from "@/lib/orders-page.functions";
@@ -557,7 +557,7 @@ function OrdersPage() {
       "orders", "list",
       { status: effectiveStatusFilter, page, limit, source: sourceFilter, site: siteFilter, courier: courierFilter,
         partner: partnerFilter, staff: staffFilter,
-        preset: datePreset, from: fromIso, to: toIso, q: debouncedQ, tagPhones: tagPhoneFilter,
+        preset: datePreset, from: fromIso, to: toIso, q: debouncedQ, tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
         advanceOnly },
     ],
     [effectiveStatusFilter, page, limit, sourceFilter, siteFilter, courierFilter, partnerFilter, staffFilter, datePreset, fromIso, toIso, debouncedQ, tagPhoneFilter, advanceOnly],
@@ -581,7 +581,7 @@ function OrdersPage() {
         from: datePreset === "all" ? null : fromIso,
         to: datePreset === "all" ? null : toIso,
         q: debouncedQ,
-        tagPhones: tagPhoneFilter,
+        tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
         advanceOnly,
       } });
     },
@@ -601,7 +601,7 @@ function OrdersPage() {
       "orders", "list",
       { status, page: 1, limit, source: sourceFilter, site: siteFilter, courier: courierFilter,
         partner: partnerFilter, staff: staffFilter,
-        preset: datePreset, from: fromIso, to: toIso, q: debouncedQ, tagPhones: tagPhoneFilter,
+        preset: datePreset, from: fromIso, to: toIso, q: debouncedQ, tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
         advanceOnly },
     ];
     queryClient.prefetchQuery({
@@ -614,7 +614,7 @@ function OrdersPage() {
         from: datePreset === "all" ? null : fromIso,
         to: datePreset === "all" ? null : toIso,
         q: debouncedQ,
-        tagPhones: tagPhoneFilter,
+        tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
         advanceOnly,
       } }),
     }).catch(() => {});
@@ -735,7 +735,7 @@ function OrdersPage() {
     () => [
       "orders", "counts",
       { source: sourceFilter, site: siteFilter, courier: courierFilter, partner: partnerFilter, staff: staffFilter, preset: datePreset,
-        from: fromIso, to: toIso, q: countsDebouncedQ, tagPhones: tagPhoneFilter, advanceOnly },
+        from: fromIso, to: toIso, q: countsDebouncedQ, tagPhones: tagPhoneFilter, dupOnly: !!search.dup, advanceOnly },
     ],
     [sourceFilter, siteFilter, courierFilter, partnerFilter, staffFilter, datePreset, fromIso, toIso, countsDebouncedQ, tagPhoneFilter, advanceOnly],
   );
@@ -759,7 +759,7 @@ function OrdersPage() {
         from: datePreset === "all" ? null : fromIso,
         to: datePreset === "all" ? null : toIso,
         q: countsDebouncedQ,
-        tagPhones: tagPhoneFilter,
+        tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
         advanceOnly,
       } }) as unknown as { tabCountsData: TabCountsData | null; preorderDueCount: number; timedOut?: boolean; error?: string };
     },
@@ -1098,7 +1098,7 @@ function OrdersPage() {
             from: datePreset === "all" ? null : fromIso,
             to: datePreset === "all" ? null : toIso,
             q: debouncedQ,
-            tagPhones: tagPhoneFilter,
+            tagPhones: tagPhoneFilter, dupOnly: !!search.dup,
             advanceOnly,
           };
       res = await exportFn({ data: payload as any });
@@ -2134,7 +2134,7 @@ function OrdersPage() {
                 const isDispatchStatus = r.status === "shipped" || r.status === "ready_to_ship";
                 const courierFailed = isDispatchStatus && !r.consignment_id;
                 const customerFlags = visibleFlags[r.id] ?? r.customer_flags ?? { is_vip: false, is_repeat: false, is_duplicate: false, returned_count: 0 };
-                const isDuplicate = Boolean(customerFlags.is_duplicate);
+                const isDuplicate = Boolean(customerFlags.is_duplicate) && !isSteadfastOrder(r as any);
                 const editorLabel = !isWebOrder && r.updated_by && r.updated_by !== r.created_by
                   ? (r.editor?.full_name || r.editor?.email || null)
                   : null;
