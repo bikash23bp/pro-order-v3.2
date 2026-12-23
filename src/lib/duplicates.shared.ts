@@ -1,22 +1,25 @@
+/** Every status counts except completed, cancelled and returned. */
 export const ACTIVE_STATUSES = [
   "pending_web",
   "pending",
   "ready_order",
   "processing",
   "ready_to_ship",
+  "out_of_stock",
   "shipped",
   "no_response",
   "hold",
   "fraud",
   "incomplete",
+  "cancel_request",
 ] as const;
 
-export const INACTIVE_STATUSES = [
-  "completed",
-  "cancelled",
-  "cancel_request",
-  "returned",
-] as const;
+/** PostgREST filter: leave out Steadfast orders (shipped with a courier status). */
+export const NOT_STEADFAST = "status.neq.shipped,courier_status.is.null";
+
+export function isSteadfastOrder(o: { status?: string | null; courier_status?: string | null }): boolean {
+  return o.status === "shipped" && !!o.courier_status;
+}
 
 const ACTIVE_SET: ReadonlySet<string> = new Set(ACTIVE_STATUSES);
 
