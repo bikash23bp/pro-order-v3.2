@@ -24,6 +24,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ActivityBadge } from "@/components/customer-activity";
+import { activityKey, useActivitySummaries } from "@/lib/customer-activity";
 import { useAllCustomers } from "@/hooks/use-all-customers";
 import { LoadStatus } from "@/components/customers/LoadStatus";
 import { inBatches, sumBy } from "@/lib/fetch-all";
@@ -148,6 +150,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   useEffect(() => { if (page > totalPages && source.complete) setPage(1); }, [page, totalPages, source.complete]);
   const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
+  const activity = useActivitySummaries(paged.map((r) => r.phone));
 
   const pageAllSelected = paged.length > 0 && paged.every((r) => selected.has(r.phone));
   const toggleAll = () => {
@@ -449,6 +452,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                       )}
                       <TagBadges tags={(r as any).tags} details={(r as any).tag_details} size="xs" />
                     </div>
+                    <ActivityBadge phone={r.phone} name={r.name} summary={activity?.get(activityKey(r.phone))} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">{r.phone}</TableCell>
                   <TableCell className="hidden md:table-cell text-muted-foreground">{r.email ?? "—"}</TableCell>
