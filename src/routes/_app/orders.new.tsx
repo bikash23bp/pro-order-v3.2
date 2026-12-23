@@ -502,6 +502,7 @@ function NewOrderPage() {
                       placeholder="01XXXXXXXXX"
                       required
                     />
+                    {!blockInfo && (
                     <Button
                       type="button" size="icon" variant="outline"
                       disabled={!phoneDigits}
@@ -510,6 +511,7 @@ function NewOrderPage() {
                     >
                       <Phone className="h-4 w-4" />
                     </Button>
+                    )}
                     <Button
                       type="button" size="icon" variant="outline"
                       disabled={!waNumber}

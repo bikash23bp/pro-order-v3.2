@@ -268,7 +268,7 @@ function PreOrdersPage() {
                       <div className="text-xs text-muted-foreground line-clamp-1">{r.customer_address}</div>
                     </TableCell>
                     <TableCell>
-                      <a href={digits ? `tel:${digits}` : undefined} className="inline-flex items-center gap-1 text-sm hover:text-primary">
+                      <a data-phone-text href={digits ? `tel:${digits}` : undefined} className="inline-flex items-center gap-1 text-sm hover:text-primary">
                         <Phone className="h-3 w-3" /> {r.customer_phone}
                       </a>
                     </TableCell>
