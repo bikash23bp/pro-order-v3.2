@@ -38,6 +38,9 @@ import { TelesalesReport } from "@/components/telesales-report";
 import { TelesalesPnLReport } from "@/components/telesales-pnl-report";
 
 import { TeleTemplatesSettings } from "@/components/tele-templates-settings";
+import { DuplicateCleaner } from "@/components/telesales-dedupe";
+import { ActivityBadge, ActivityList } from "@/components/customer-activity";
+import { activityKey, useActivitySummaries, useLogContact } from "@/lib/customer-activity";
 import { useTeleTemplate } from "@/hooks/use-tele-template";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { TeleTemplateActions } from "@/lib/tele-templates";
@@ -220,6 +223,7 @@ function TelesalesPage() {
 
   const bulkReassign = async (assignedTo: string | null, label: string) => {
     if (selected.size === 0) { toast.info("Select customers first"); return; }
+    if (!assignedTo && !window.confirm(`${selected.size} টি টেলিসেলস থেকে মুছে যাবে (কল হিস্ট্রিসহ)। নিশ্চিত?`)) return;
     try {
       const ids = [...selected];
       const results = await Promise.allSettled(
@@ -227,7 +231,7 @@ function TelesalesPage() {
       );
       const ok = results.filter((r) => r.status === "fulfilled").length;
       const failed = results.length - ok;
-      if (ok) toast.success(`Reassigned ${ok} to ${label}${failed ? ` (${failed} failed)` : ""}`);
+      if (ok) toast.success(assignedTo === null ? `${ok} টি মুছে ফেলা হয়েছে${failed ? ` (${failed} টি মুছা যায়নি)` : ""}` : `Reassigned ${ok} to ${label}${failed ? ` (${failed} failed)` : ""}`);
       if (!ok && failed) toast.error(`Reassignment failed`);
       reload();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
@@ -239,6 +243,8 @@ function TelesalesPage() {
   useEffect(() => { if (page > totalPages) setPage(1); }, [totalPages, page]);
   useEffect(() => { setPage(1); }, [tab, assignedFilter, search, pageSize]);
   const paged = visible;
+  const activity = useActivitySummaries(paged.map((r) => r.phone));
+  const logContact = useLogContact();
 
   const allSelected = paged.length > 0 && paged.every((r) => selected.has(r.id));
   const toggleAll = () => {
@@ -326,7 +332,7 @@ function TelesalesPage() {
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => bulkReassign(null, "Unassigned")}>
-                Unassign
+                টেলিসেলস থেকে মুছুন
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -372,6 +378,9 @@ function TelesalesPage() {
                 {staff.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {isAdmin && (
+              <DuplicateCleaner staff={staff} onDone={() => { setSelected(new Set()); setPage(1); reload(); }} />
+            )}
           </div>
         </CardHeader>
 
@@ -409,10 +418,11 @@ function TelesalesPage() {
                       toast.success("Note saved");
                     },
                     onReassign: async (id, staffId) => {
+                      if (!staffId && !window.confirm("টেলিসেলস থেকে মুছে যাবে। নিশ্চিত?")) return;
                       try {
                         const res = await reassignFn({ data: { id, assignedTo: staffId } });
                         const label = staffId ? (staff.find((s) => s.id === staffId)?.name ?? "staff") : "Unassigned";
-                        toast.success(staffId ? `Reassigned to ${res.assignedToName ?? label}` : "Unassigned");
+                        toast.success(staffId ? `Reassigned to ${res.assignedToName ?? label}` : "টেলিসেলস থেকে মুছে ফেলা হয়েছে");
                         setRows((prev) => prev.map((x) => x.id === id
                           ? { ...x, assigned_to: staffId, assigned_to_name: staffId ? (staff.find((s) => s.id === staffId)?.name ?? null) : null }
                           : x));
@@ -420,7 +430,15 @@ function TelesalesPage() {
                     },
                   };
                   return (
-                    <div key={r.id}>
+                    <div
+                      key={r.id}
+                      onClickCapture={(e) => {
+                        // Log Call / WhatsApp clicks from any layout.
+                        const href = (e.target as Element).closest("a")?.getAttribute("href") ?? "";
+                        if (href.startsWith("tel:")) void logContact(r.phone, "call");
+                        else if (href.startsWith("https://wa.me/")) void logContact(r.phone, "whatsapp");
+                      }}
+                    >
                       {activeTemplate.render({
                         row: {
                           id: r.id, customer_id: r.customer_id, name: r.name, phone: r.phone, address: r.address,
@@ -436,6 +454,7 @@ function TelesalesPage() {
                         staff,
                         actions: teleActions,
                       })}
+                      <ActivityBadge phone={r.phone} name={r.name} summary={activity?.get(activityKey(r.phone))} />
                     </div>
                   );
                 })}
@@ -547,7 +566,7 @@ function DuplicatesDialog({
     setBusy(id);
     try {
       await unassignFn({ data: { id } });
-      toast.success("Unassigned");
+      toast.success("টেলিসেলস থেকে মুছে ফেলা হয়েছে");
       await load();
       onChanged();
     } catch (e) {
@@ -611,7 +630,7 @@ function DuplicatesDialog({
                         onClick={() => handleUnassign(r.id)}
                       >
                         {busy === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                        {r.is_mine ? "Unassign me" : "Unassign"}
+                        মুছুন
                       </Button>
                     )}
                   </div>
@@ -1318,6 +1337,13 @@ function DetailDialog({
                 </Button>
               </div>
             </div>
+
+            {data.customer?.phone && (
+              <div>
+                <div className="text-sm font-medium mb-2">কাস্টমারের সব কল হিস্ট্রি</div>
+                <div className="max-h-60 overflow-y-auto"><ActivityList phone={data.customer.phone} /></div>
+              </div>
+            )}
 
             <div>
               <div className="text-sm font-medium mb-2">Order History ({data.orders.length})</div>
