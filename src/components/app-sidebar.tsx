@@ -1,3 +1,4 @@
+import { BlockedCallGuard } from "@/components/blocked-call-guard";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard, ShoppingCart, Package, Tags, Truck, Users, Settings, BarChart3,
@@ -137,6 +138,8 @@ export function AppSidebar() {
     .filter((e): e is SidebarEntry => e !== null);
 
   return (
+    <>
+    <BlockedCallGuard />
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-2">
@@ -246,5 +249,6 @@ export function AppSidebar() {
         </Button>
       </SidebarFooter>
     </Sidebar>
+    </>
   );
 }

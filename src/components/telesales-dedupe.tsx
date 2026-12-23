@@ -58,16 +58,17 @@ export function DuplicateCleaner({ staff, onDone }: {
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => { setTarget(""); setData(null); setOpen(true); }}>
-        <CopyX className="h-4 w-4 mr-1" /> ডুপ্লিকেট মুছুন
+        <CopyX className="h-4 w-4 mr-1" /> ডুপ্লিকেট / ব্লক মুছুন
       </Button>
       <Dialog open={open} onOpenChange={(o) => { if (!busy) setOpen(o); }}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>ডুপ্লিকেট মুছুন</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>ডুপ্লিকেট / ব্লক কাস্টমার মুছুন</DialogTitle></DialogHeader>
           <Select value={target} onValueChange={check} disabled={busy || loading}>
             <SelectTrigger><SelectValue placeholder="কার ডাটা থেকে মুছবেন?" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">সব স্টাফ (একটা করে কপি থাকবে)</SelectItem>
               {staff.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              <SelectItem value="blocked">ব্লক কাস্টমার (সব স্টাফ থেকে)</SelectItem>
               <SelectItem value="unassigned">Unassigned (স্টাফ ছাড়া সব)</SelectItem>
             </SelectContent>
           </Select>
@@ -81,6 +82,8 @@ export function DuplicateCleaner({ staff, onDone }: {
             <div className="space-y-3 text-sm">
               {target === "unassigned" ? (
                 <p>স্টাফ ছাড়া পড়ে থাকা <b>{data.extra} টি</b> মুছে যাবে, ডুপ্লিকেট না হলেও। স্টাফ ছাড়া Import করা নতুন ডাটাও এর মধ্যে থাকবে।</p>
+              ) : target === "blocked" ? (
+                <p>{data.customers} জন ব্লক কাস্টমারের <b>{data.extra} টি এসাইন</b> মুছে যাবে। অর্ডার হওয়া কোনোটা মুছবে না।</p>
               ) : (
                 <p>{data.customers} জন কাস্টমারের <b>{data.extra} টি ডুপ্লিকেট</b> মুছে যাবে। অর্ডার হওয়া কোনোটা মুছবে না।</p>
               )}
@@ -88,7 +91,7 @@ export function DuplicateCleaner({ staff, onDone }: {
                 মুছে ফেললে ফেরত আনা যাবে না।
                 {data.worked > 0 && ` ${data.worked} টির কল হিস্ট্রি ও নোটও মুছে যাবে, রিপোর্টে ওই সংখ্যা কমবে।`}
               </p>
-              {target === "all" && (
+              {(target === "all" || target === "blocked") && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-medium">
                   {data.staff.map((x) => <span key={x.id}>{nameOf(x.id)}: {x.extra}</span>)}
                 </div>
