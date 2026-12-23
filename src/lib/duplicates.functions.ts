@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ACTIVE_STATUSES, dupPhoneKey, normalizeEmailValue } from "./duplicates.shared";
+import { ACTIVE_STATUSES, NOT_STEADFAST, isSteadfastOrder, dupPhoneKey, normalizeEmailValue } from "./duplicates.shared";
 
 export const checkDuplicatePhone = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -17,8 +17,15 @@ export const checkDuplicatePhone = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const key8 = dupPhoneKey(data.phone);
-    const emailNorm = normalizeEmailValue(data.email ?? null);
+    const emailNorm = null as string | null; // phone only: shared e-mails caused false duplicates
+    void normalizeEmailValue;
     if (!key8 && !emailNorm) return { count: 0, otherIds: [] as string[], orders: [] as Array<{ id: string; order_number: number; status: string; created_at: string; matched_by: ("phone" | "email")[] }> };
+
+    // A Steadfast order is never flagged itself.
+    if (data.excludeId) {
+      const { data: self } = await (supabase as any).from("orders").select("status, courier_status").eq("id", data.excludeId).maybeSingle();
+      if (self && isSteadfastOrder(self)) return { count: 0, otherIds: [] as string[], orders: [] };
+    }
 
     type Row = { id: string; order_number: number; status: string; created_at: string; customer_phone: string };
     const byId = new Map<string, Row & { matched_by: Set<"phone" | "email"> }>();
@@ -32,6 +39,7 @@ export const checkDuplicatePhone = createServerFn({ method: "POST" })
         .select("id, order_number, status, created_at, customer_phone")
         .ilike("customer_phone", `%${key8}%`)
         .in("status", activeList)
+        .or(NOT_STEADFAST)
         .order("created_at", { ascending: false })
         .limit(200);
       if (data.excludeId) q = q.neq("id", data.excludeId);
@@ -51,6 +59,7 @@ export const checkDuplicatePhone = createServerFn({ method: "POST" })
         .select("id, order_number, status, created_at, customer_phone")
         .ilike("customer_email", emailNorm)
         .in("status", activeList)
+        .or(NOT_STEADFAST)
         .order("created_at", { ascending: false })
         .limit(50);
       if (data.excludeId) q = q.neq("id", data.excludeId);

@@ -1,3 +1,4 @@
+import { ACTIVE_STATUSES, NOT_STEADFAST } from "@/lib/duplicates.shared";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -17,6 +18,7 @@ const OrdersInput = z.object({
   q: z.string().max(128).default(""),
   tagPhones: z.array(z.string()).nullable().optional(),
   advanceOnly: z.boolean().default(false),
+  dupOnly: z.boolean().default(false),
 });
 
 type CountBucket = { count: number; amount: number };
@@ -25,19 +27,7 @@ const ORDER_LIST_SELECT = "id, order_number, invoice_number, customer_name, cust
 const ORDER_LIST_SELECT_LEGACY = "id, order_number, invoice_number, customer_name, customer_phone, customer_email, customer_address, status, total_amount, delivery_charge, discount_amount, advance_amount, advance_source_id, advance_txn_id, subtotal, created_at, updated_at, consignment_id, tracking_url, invoice_note, internal_note, courier_id, order_source_id, source, preorder, preorder_date, customer_type, created_by, updated_by, oms_sender_name, oms_sender_order_no, source_site_id, is_paid_marketing, order_sources(name)";
 const OMS_SENDERS_CACHE_TTL_MS = 25_000;
 const omsSendersCache = new Map<string, { expiresAt: number; promise: Promise<string[] | null> }>();
-const ACTIVE_ORDER_STATUSES = new Set([
-  "pending_web",
-  "pending",
-  "ready_order",
-  "processing",
-  "ready_to_ship",
-  "out_of_stock",
-  "shipped",
-  "no_response",
-  "hold",
-  "fraud",
-  "incomplete",
-]);
+const ACTIVE_ORDER_STATUSES: ReadonlySet<string> = new Set(ACTIVE_STATUSES);
 
 function normalizePhoneForFlags(phone: string): string | null {
   const normalized = normalizeBDPhone(phone);
@@ -177,6 +167,8 @@ function applyCommonFilters(qb: any, data: z.infer<typeof OrdersInput>) {
   if (data.staff && data.staff !== "all") qb = qb.eq("created_by", data.staff);
   if (data.from && data.to) qb = qb.gte("created_at", data.from).lte("created_at", data.to);
   if (data.advanceOnly) qb = qb.gt("advance_amount", 0);
+  // Duplicates view: hide the same customer's old finished / cancelled orders.
+  if (data.dupOnly) qb = qb.in("status", [...ACTIVE_STATUSES]).or(NOT_STEADFAST);
   const sRaw = data.q.trim();
   const s = toAsciiDigits(sRaw);
   if (s) {
@@ -423,11 +415,10 @@ async function getVisibleOrderFlags(supabase: any, orders: any[]) {
     const norm = normalizePhoneForFlags(o.customer_phone ?? "");
     const email = String(o.customer_email ?? "").trim().toLowerCase();
     const stat = norm ? phoneStats[norm] : undefined;
-    const emailActive = email ? Number(emailStats[email]?.active ?? 0) : 0;
     return [o.id, {
       is_vip: Boolean(stat?.vip),
       is_repeat: !!norm && (Number(stat?.total ?? 0) >= 2 || Boolean(stat?.imported) || Boolean(stat?.member)),
-      is_duplicate: ACTIVE_ORDER_STATUSES.has(String(o.status)) && (Number(stat?.active ?? 0) >= 2 || emailActive >= 2),
+      is_duplicate: ACTIVE_ORDER_STATUSES.has(String(o.status)) && Number(stat?.active ?? 0) >= 2,
       returned_count: Number(stat?.returned ?? 0),
     }];
   })) as Record<string, { is_vip: boolean; is_repeat: boolean; is_duplicate: boolean; returned_count: number }>;
