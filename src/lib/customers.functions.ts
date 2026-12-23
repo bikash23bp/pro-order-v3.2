@@ -20,6 +20,8 @@ export type CustomerStat = {
   completed_orders: number;
   cancelled_orders: number;
   total_spent: number;
+  /** pieces bought, not counting cancelled / returned orders */
+  total_qty: number;
   last_order_at: string | null;
   first_order_at: string | null;
   is_vip: boolean;
@@ -122,7 +124,7 @@ export const listCustomers = createServerFn({ method: "POST" })
     }
 
     const phones = rows.map((r) => r.phone).filter(Boolean);
-    let enrich: Record<string, { sources: string[]; products: string[]; has_discount: boolean; tags: CustomerTag[]; tag_details: CustomerTagDetail[] }> = {};
+    let enrich: Record<string, { sources: string[]; products: string[]; has_discount: boolean; total_qty: number; tags: CustomerTag[]; tag_details: CustomerTagDetail[] }> = {};
     if (data.enrich !== false && phones.length) {
       enrich = await enrichPhones(supabase, phones);
     }
@@ -138,6 +140,7 @@ export const listCustomers = createServerFn({ method: "POST" })
         sources: e?.sources ?? [],
         products: e?.products ?? [],
         has_discount: e?.has_discount ?? false,
+        total_qty: e?.total_qty ?? 0,
         tags: e?.tags ?? [],
         tag_details: e?.tag_details ?? [],
       } as CustomerStat;
@@ -157,7 +160,7 @@ async function enrichPhones(supabase: any, phones: string[]) {
       fetchAllRows(() =>
         supabase
           .from("orders")
-          .select("phone_normalized, source, order_source_id, discount_amount, order_items(products(name))")
+          .select("phone_normalized, source, order_source_id, discount_amount, status, order_items(quantity, products(name))")
           .in("phone_normalized", ch)
           .order("id"),
       ),
@@ -212,17 +215,19 @@ async function enrichPhones(supabase: any, phones: string[]) {
     detailsByPhone.set(k, det);
   }
 
-  const meta = new Map<string, { sources: Set<string>; products: Set<string>; has_discount: boolean }>();
+  const meta = new Map<string, { sources: Set<string>; products: Set<string>; has_discount: boolean; total_qty: number }>();
   for (const o of (ordersRes.data ?? []) as any[]) {
     const phone = (o.phone_normalized ?? "").trim();
     if (!phone) continue;
     let m = meta.get(phone);
-    if (!m) { m = { sources: new Set(), products: new Set(), has_discount: false }; meta.set(phone, m); }
+    if (!m) { m = { sources: new Set(), products: new Set(), has_discount: false, total_qty: 0 }; meta.set(phone, m); }
     const named = o.order_source_id ? sourceNameById.get(o.order_source_id) : null;
     if (named) m.sources.add(named);
     else if (o.source) m.sources.add(o.source);
     if (Number(o.discount_amount ?? 0) > 0) m.has_discount = true;
+    const counted = o.status !== "cancelled" && o.status !== "returned";
     for (const it of (o.order_items ?? [])) {
+      if (counted) m.total_qty += Number(it?.quantity ?? 0);
       const name = it?.products?.name;
       if (name) m.products.add(name);
     }
@@ -235,6 +240,7 @@ async function enrichPhones(supabase: any, phones: string[]) {
       sources: m ? Array.from(m.sources) : [],
       products: m ? Array.from(m.products) : [],
       has_discount: m?.has_discount ?? false,
+      total_qty: m?.total_qty ?? 0,
       tags: tagsByPhone.get(p) ?? [],
       tag_details: detailsByPhone.get(p) ?? [],
     };
@@ -357,7 +363,7 @@ export const getCustomerInsight = createServerFn({ method: "POST" })
       is_wholesale: false,
       sources: [],
       products: [],
-      has_discount: false,
+      has_discount: false, total_qty: 0,
       tags: [],
       tag_details: [],
     } as CustomerStat;
