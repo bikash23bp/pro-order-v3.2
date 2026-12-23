@@ -543,7 +543,7 @@ function MobileMinimal(p: TeleTemplateProps) {
                 {s.name}
               </DropdownMenuItem>
             ))}
-            <DropdownMenuItem disabled={!row.assigned_to} onClick={() => actions.onReassign(row.id, null)}>Unassign</DropdownMenuItem>
+            <DropdownMenuItem disabled={!row.assigned_to} onClick={() => actions.onReassign(row.id, null)}>টেলিসেলস থেকে মুছুন</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => actions.onOpenReviews(row.phone, row.name, row.order_id)}>
               <Star className="h-3.5 w-3.5 text-amber-400 fill-amber-400" /> Review
