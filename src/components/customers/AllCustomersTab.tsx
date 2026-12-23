@@ -452,7 +452,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                       )}
                       <TagBadges tags={(r as any).tags} details={(r as any).tag_details} size="xs" />
                     </div>
-                    <ActivityBadge phone={r.phone} name={r.name} summary={activity?.get(activityKey(r.phone))} />
+                    <ActivityBadge phone={r.phone} name={r.name} summary={activity?.[activityKey(r.phone)]} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">{r.phone}</TableCell>
                   <TableCell className="hidden md:table-cell text-muted-foreground">{r.email ?? "—"}</TableCell>
