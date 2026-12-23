@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAllCustomers } from "@/hooks/use-all-customers";
 import { LoadStatus } from "@/components/customers/LoadStatus";
 import { inBatches, sumBy } from "@/lib/fetch-all";
+import { CustomerPager } from "@/components/customers/CustomerPager";
 import { PAGE_SIZES, DATE_LABEL, rangeFor, type DatePreset } from "./shared";
 
 type Staff = { id: string; name: string };
@@ -442,15 +443,11 @@ export function RepeatCustomersTab() {
             </TableBody>
           </Table>
         </CardContent>
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t text-sm">
           <div className="text-muted-foreground">
             {filtered.length === 0 ? "0 results" : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, filtered.length)} of ${filtered.length}`}
           </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Previous</Button>
-            <span className="text-xs text-muted-foreground">Page {page} of {totalPages}</span>
-            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</Button>
-          </div>
+          <CustomerPager page={page} totalPages={totalPages} onChange={setPage} />
         </div>
       </Card>
 
