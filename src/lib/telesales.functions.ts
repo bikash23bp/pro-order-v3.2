@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { removeAssignments } from "@/lib/telesales-remove";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -454,6 +455,13 @@ export const reassignTelesalesAssignment = createServerFn({ method: "POST" })
       if (!perms?.can_manage_telesales) throw new Error("You do not have permission to reassign telesales customers");
     }
 
+    if (!data.assignedTo) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const removed = await removeAssignments(supabaseAdmin, [data.id]);
+      if (!removed) throw new Error("এই এসাইনমেন্টে অর্ডার আছে, তাই মুছা যাবে না");
+      return { ok: true, assignedToName: null as string | null };
+    }
+
     const { error } = await supabase
       .from("telesales_assignments")
       .update({ assigned_to: data.assignedTo })
@@ -470,7 +478,7 @@ export const reassignTelesalesAssignment = createServerFn({ method: "POST" })
     await supabase.from("telesales_call_logs").insert({
       assignment_id: data.id,
       reassigned_to: data.assignedTo,
-      note: data.assignedTo ? `Reassigned to ${targetName}` : "Unassigned",
+      note: `Reassigned to ${targetName}`,
       created_by: userId,
     });
 
@@ -531,6 +539,10 @@ export const bulkUpdateTelesalesStatus = createServerFn({ method: "POST" })
       )
       .in("id", data.ids);
     if (error) throw new Error(error.message);
+    const { error: logError } = await supabase.from("telesales_call_logs").insert(
+      data.ids.map((id) => ({ assignment_id: id, status_to: data.status, created_by: context.userId })),
+    );
+    if (logError) console.error("bulk status log failed", logError.message);
     return count ?? 0;
   });
 
@@ -610,18 +622,9 @@ export const unassignMyTelesalesAssignment = createServerFn({ method: "POST" })
       if (!isAdmin) throw new Error("You can only unassign your own rows");
     }
 
-    const { error } = await supabase
-      .from("telesales_assignments")
-      .update({ assigned_to: null })
-      .eq("id", data.id);
-    if (error) throw new Error(error.message);
-
-    await supabase.from("telesales_call_logs").insert({
-      assignment_id: data.id,
-      reassigned_to: null,
-      note: "Self-unassigned",
-      created_by: userId,
-    });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const removed = await removeAssignments(supabaseAdmin, [data.id]);
+    if (!removed) throw new Error("এই এসাইনমেন্টে অর্ডার আছে, তাই মুছা যাবে না");
     return { ok: true };
   });
 
@@ -1523,16 +1526,21 @@ export const bulkUnassignByStaff = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    let q = supabase
+    const { supabase, userId } = context;
+    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+    if (!(roles ?? []).some((r: any) => r.role === "admin" || r.role === "business_owner")) {
+      throw new Error("Only admins can remove assignments");
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let q = supabaseAdmin
       .from("telesales_assignments")
-      .update({ assigned_to: null, updated_at: new Date().toISOString() })
-      .eq("assigned_to", data.staff_id);
+      .delete()
+      .eq("assigned_to", data.staff_id)
+      .is("order_id" as never, null);
     if (data.only_pending ?? true) q = q.eq("status", "pending");
-    const { data: updated, error } = await q.select("id");
+    const { data: removed, error } = await q.select("id");
     if (error) throw new Error(error.message);
-    return { ok: true, count: updated?.length ?? 0 };
-
+    return { ok: true, count: removed?.length ?? 0 };
   });
 
 export type TelePnLRow = {
