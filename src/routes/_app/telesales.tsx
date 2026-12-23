@@ -454,7 +454,7 @@ function TelesalesPage() {
                         staff,
                         actions: teleActions,
                       })}
-                      <ActivityBadge phone={r.phone} name={r.name} summary={activity?.get(activityKey(r.phone))} />
+                      <ActivityBadge phone={r.phone} name={r.name} summary={activity?.[activityKey(r.phone)]} />
                     </div>
                   );
                 })}
