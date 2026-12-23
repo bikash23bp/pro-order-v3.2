@@ -29,6 +29,8 @@ import { activityKey, useActivitySummaries } from "@/lib/customer-activity";
 import { useAllCustomers } from "@/hooks/use-all-customers";
 import { LoadStatus } from "@/components/customers/LoadStatus";
 import { inBatches, sumBy } from "@/lib/fetch-all";
+import { SORT_LABEL, sortCustomers, type SortKey } from "@/components/customers/sort";
+import { CustomerPager } from "@/components/customers/CustomerPager";
 import { PAGE_SIZES, DATE_LABEL, rangeFor, type DatePreset } from "./shared";
 
 type Staff = { id: string; name: string };
@@ -93,6 +95,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const [taskAssignee, setTaskAssignee] = useState<string>("");
   const [taskSaving, setTaskSaving] = useState(false);
 
+  const [sortKey, setSortKey] = useState<SortKey>("spent_desc");
   const [qDebounced, setQDebounced] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setQDebounced(q.trim()), 300);
@@ -149,7 +152,8 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   useEffect(() => { if (page > totalPages && source.complete) setPage(1); }, [page, totalPages, source.complete]);
-  const paged = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
+  const sorted = useMemo(() => sortCustomers(filtered, sortKey), [filtered, sortKey]);
+  const paged = useMemo(() => sorted.slice((page - 1) * pageSize, page * pageSize), [sorted, page, pageSize]);
   const activity = useActivitySummaries(paged.map((r) => r.phone));
 
   const pageAllSelected = paged.length > 0 && paged.every((r) => selected.has(r.phone));
@@ -254,7 +258,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
 
   const getExportRows = async () => {
     if (!source.complete) throw new Error("সব কাস্টমার লোড শেষ হলে Export করুন");
-    const all = selected.size > 0 ? rows.filter((r) => selected.has(r.phone)) : filtered;
+    const all = selected.size > 0 ? sortCustomers(rows.filter((r) => selected.has(r.phone)), sortKey) : sorted;
     return all.map((r) => ({
       Name: r.name ?? "",
       Phone: r.phone,
@@ -364,6 +368,15 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
             <div className="flex items-center gap-2 flex-1 min-w-[200px]">
               <Search className="h-4 w-4 text-muted-foreground" />
               <Input placeholder="Search name, phone, email…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-sm" />
+            </div>
+            <div className="flex items-center gap-2">
+              <Label className="text-xs text-muted-foreground">সাজান</Label>
+              <Select value={sortKey} onValueChange={(v) => { setSortKey(v as SortKey); setPage(1); }}>
+                <SelectTrigger className="w-56 h-9"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(SORT_LABEL).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">Rows</Label>
@@ -484,15 +497,11 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
             </TableBody>
           </Table>
         </CardContent>
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t text-sm">
           <div className="text-muted-foreground">
             {total === 0 ? "0 results" : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total}`}
           </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Previous</Button>
-            <span className="text-xs text-muted-foreground">Page {page} of {totalPages}</span>
-            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</Button>
-          </div>
+          <CustomerPager page={page} totalPages={totalPages} onChange={setPage} />
         </div>
       </Card>
 

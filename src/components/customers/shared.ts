@@ -1,4 +1,4 @@
-export const PAGE_SIZES = [10, 20, 25, 50, 500, 1000];
+export const PAGE_SIZES = [10, 20, 25, 50, 100, 250, 500, 1000];
 
 export type DatePreset = "all" | "today" | "week" | "month" | "custom";
 
