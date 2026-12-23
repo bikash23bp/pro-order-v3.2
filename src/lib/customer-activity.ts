@@ -21,13 +21,14 @@ export const ACTIVITY_LABEL: Record<string, string> = {
 export function useActivitySummaries(phones: string[]) {
   const keys = [...new Set(phones.map(activityKey).filter((k) => k.length >= 8))].sort();
   const q = useQuery({
-    queryKey: ["customer-activity", "summary", keys],
+    // Plain object, not a Map: the app saves query data to localStorage as JSON.
+    queryKey: ["customer-activity", "summary-v2", keys],
     enabled: keys.length > 0,
     refetchInterval: 60_000, // so staff see what others just did
     queryFn: async () => {
       const { data, error } = await db.rpc("customer_activity_summary", { _keys: keys });
       if (error) throw new Error(error.message);
-      return new Map<string, ActivitySummary>((data as ActivitySummary[]).map((r) => [r.phone_key, r]));
+      return Object.fromEntries((data as ActivitySummary[]).map((r) => [r.phone_key, r])) as Record<string, ActivitySummary>;
     },
   });
   return q.data;
