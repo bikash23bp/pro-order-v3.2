@@ -49,6 +49,13 @@ export function ActivityBadge({ phone, name, summary }: { phone: string; name: s
         <History className="h-3 w-3 shrink-0" />
         {ACTIVITY_LABEL[summary.action] ?? summary.action} · {summary.staff_name ?? "—"} · {ago(summary.created_at)} · মোট {summary.total}
       </button>
+      {(!!summary.calls || !!summary.whatsapps) && (
+        <div className="text-[11px] text-muted-foreground pl-1">
+          {!!summary.calls && `কল ${summary.calls} বার`}
+          {!!summary.calls && !!summary.whatsapps && " · "}
+          {!!summary.whatsapps && `WhatsApp ${summary.whatsapps} বার`}
+        </div>
+      )}
       {open && (
         <Dialog open onOpenChange={setOpen}>
           <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
