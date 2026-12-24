@@ -320,8 +320,18 @@ export const getTelesalesCounts = createServerFn({ method: "POST" })
       exactCount((q) => q.eq("last_action", "call_back_later")),
     ]);
 
+    // Linked Orders shows the number of orders (a repeat order counts again), same as the report.
+    let orderTotal = order;
+    if (data.assignedTo !== null) {
+      const { data: n, error: nError } = await (supabase as any).rpc("telesales_order_count", {
+        _staff: data.assignedTo ?? (isAdmin ? null : userId),
+      });
+      if (nError) console.error("telesales_order_count failed", nError.message);
+      else orderTotal = Number(n);
+    }
+
     return {
-      all, order,
+      all, order: orderTotal,
       pending, complete, hold, total: all,
       phone_off, not_received, will_take_later, fraud, call_back_later,
     };
