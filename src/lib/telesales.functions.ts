@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { insertCustomersSafely } from "@/lib/telesales-insert";
 import { removeAssignments } from "@/lib/telesales-remove";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -45,6 +46,7 @@ async function loadImportedCustomersByNormalizedPhone(
       .from("imported_customers")
       .select("id, phone")
       .order("created_at", { ascending: false })
+      .order("id")
       .range(from, to);
     if (error) throw new Error(error.message);
 
@@ -759,12 +761,7 @@ export const importTelesalesCustomers = createServerFn({ method: "POST" })
 
     let insertedCount = 0;
     if (toInsert.length) {
-      const { data: ins, error } = await supabase
-        .from("imported_customers").insert(toInsert).select("id");
-      if (error && !error.message.toLowerCase().includes("duplicate key value violates unique constraint")) {
-        throw new Error(error.message);
-      }
-      insertedCount = (ins ?? []).length;
+      insertedCount = await insertCustomersSafely(supabase, toInsert);
       const refreshed = await loadImportedCustomersByNormalizedPhone(supabase, requestedPhones);
       for (const row of refreshed) {
         const n = normalizePhone(row.phone);
@@ -918,15 +915,7 @@ export const assignSystemCustomersToTelesales = createServerFn({ method: "POST" 
 
     let insertedIds: string[] = [];
     if (toInsert.length) {
-      const { data: ins, error } = await supabase
-        .from("imported_customers").insert(toInsert).select("id");
-      if (error) {
-        if (!error.message.toLowerCase().includes("duplicate key value violates unique constraint")) {
-          throw new Error(error.message);
-        }
-      } else {
-        insertedIds = (ins ?? []).map((r) => r.id);
-      }
+      await insertCustomersSafely(supabase, toInsert);
       const refreshed = await loadImportedCustomersByNormalizedPhone(supabase, requestedPhones);
       for (const row of refreshed) {
         const n = normalizePhone(row.phone);
@@ -946,7 +935,7 @@ export const assignSystemCustomersToTelesales = createServerFn({ method: "POST" 
       }));
 
     const created = await insertTelesalesAssignmentsInChunks(supabase, assignPayload);
-    return { created, updated: 0, totalCustomers: assignPayload.length };
+    return { created, updated: 0, totalCustomers: assignPayload.length, missing: data.customers.length - created };
   });
 
 export const listUnassignedCustomers = createServerFn({ method: "POST" })
