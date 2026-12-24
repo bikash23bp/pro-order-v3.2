@@ -35,11 +35,12 @@ const METRIC_LABEL: Record<string, string> = {
 
 type Metric = keyof typeof METRIC_LABEL;
 
-type PresetKey = "today" | "yesterday" | "last7" | "thisMonth" | "lastMonth" | "thisYear" | "lastYear" | "custom";
+type PresetKey = "all" | "today" | "yesterday" | "last7" | "thisMonth" | "lastMonth" | "thisYear" | "lastYear" | "custom";
 
 interface DateRange { from: Date; to: Date }
 
 const PRESETS: { key: PresetKey; label: string }[] = [
+  { key: "all", label: "All Time" },
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
   { key: "last7", label: "7 Days" },
@@ -52,6 +53,8 @@ const PRESETS: { key: PresetKey; label: string }[] = [
 function getPresetRange(key: PresetKey): DateRange {
   const now = new Date();
   switch (key) {
+    case "all":
+      return { from: new Date(2020, 0, 1), to: endOfDay(now) };
     case "today":
       return { from: startOfDay(now), to: endOfDay(now) };
     case "yesterday": {
@@ -398,7 +401,7 @@ export function TelesalesReport() {
               {drill ? `${drill.staffName} — ${METRIC_LABEL[drill.metric]}` : ""}
             </SheetTitle>
             <SheetDescription>
-              {fromStr} → {toStr} • {(drillQ.data ?? []).length} item(s)
+              {preset === "all" ? "All Time" : `${fromStr} → ${toStr}`} • {(drillQ.data ?? []).length} item(s){(drillQ.data ?? []).length >= 1000 ? " (সর্বশেষ ১০০০টি)" : ""}
             </SheetDescription>
           </SheetHeader>
           <div className="mt-4">
