@@ -946,12 +946,15 @@ function AssignDialog({
         // Chunk to stay under server max (10000) and keep payloads snappy.
         const CHUNK = 2000;
         let created = 0;
+        let missing = 0;
         for (let i = 0; i < expanded.length; i += CHUNK) {
           const r = await assignSystemFn({ data: { customers: expanded.slice(i, i + CHUNK), assignedTo: assignee } });
           created += r.created + r.updated;
+          missing += r.missing ?? 0;
         }
         const r = { created, updated: 0 };
         toast.success(`Assigned ${r.created + r.updated} customer(s) from system`);
+        if (missing > 0) toast.error(`${expanded.length} টির মধ্যে ${missing} টি এসাইন হয়নি (ফোন নম্বর ঠিক নেই বা মেলেনি)`, { duration: 15000 });
       }
       onAssigned(); onClose();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
