@@ -5,7 +5,6 @@ import { format, subDays, startOfDay, endOfDay, startOfMonth, endOfMonth, startO
 import { CalendarIcon, Loader2 } from "lucide-react";
 import type { TeleDrilldownItem } from "@/lib/telesales.functions";
 import { getTeleReport, getTeleReportDrill, type ReportRow } from "@/lib/telesales-report.functions";
-import { TelesalesActionLog } from "@/components/telesales-action-log";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -298,7 +297,7 @@ export function TelesalesReport() {
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Staff Performance</CardTitle>
           <CardDescription className="text-xs">
-            এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; Attributed Orders মানে নিজের এসাইন করা লিডে, Telesales সোর্সে, স্টাফের নিজের তৈরি অর্ডার।
+            এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; All = মোট একশন। Attributed Orders = Linked Orders, সাথে নিজের লিডে Telesales সোর্সে নিজের তৈরি অর্ডার (যেকোনো স্ট্যাটাস)।
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
@@ -317,7 +316,7 @@ export function TelesalesReport() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Staff</TableHead>
-                  <TableHead className="text-right">All</TableHead>
+                  <TableHead className="text-right">All (একশন)</TableHead>
                   <TableHead className="text-right">Assigned</TableHead>
                   <TableHead className="text-right">Call</TableHead>
                   <TableHead className="text-right">WhatsApp</TableHead>
@@ -341,8 +340,8 @@ export function TelesalesReport() {
                     <TableCell className="font-medium">{r.staff_name}</TableCell>
                     <TableCell className="text-right"><NumCell value={r.all} onClick={r.all ? () => openDrill(r, "all") : undefined} /></TableCell>
                     <TableCell className="text-right"><NumCell value={r.assigned} onClick={r.assigned ? () => openDrill(r, "assigned") : undefined} tone="text-blue-500" /></TableCell>
-                    <TableCell className="text-right"><NumCell value={r.call} onClick={r.call ? () => openDrill(r, "call") : undefined} />{r.call > 0 && <div className="text-[10px] text-muted-foreground">{r.call_leads} জন</div>}</TableCell>
-                    <TableCell className="text-right"><NumCell value={r.whatsapp} onClick={r.whatsapp ? () => openDrill(r, "whatsapp") : undefined} />{r.whatsapp > 0 && <div className="text-[10px] text-muted-foreground">{r.whatsapp_leads} জন</div>}</TableCell>
+                    <TableCell className="text-right"><NumCell value={r.call} onClick={r.call ? () => openDrill(r, "call") : undefined} /><div className="text-[10px] text-muted-foreground">{r.call_leads} জন</div></TableCell>
+                    <TableCell className="text-right"><NumCell value={r.whatsapp} onClick={r.whatsapp ? () => openDrill(r, "whatsapp") : undefined} /><div className="text-[10px] text-muted-foreground">{r.whatsapp_leads} জন</div></TableCell>
                     <TableCell className="text-right"><NumCell value={r.pending} onClick={r.pending ? () => openDrill(r, "pending") : undefined} tone="text-amber-500" /></TableCell>
                     <TableCell className="text-right"><NumCell value={r.complete} onClick={r.complete ? () => openDrill(r, "complete") : undefined} tone="text-emerald-500" /></TableCell>
                     <TableCell className="text-right"><NumCell value={r.hold} onClick={r.hold ? () => openDrill(r, "hold") : undefined} tone="text-muted-foreground" /></TableCell>
@@ -390,8 +389,6 @@ export function TelesalesReport() {
           )}
         </CardContent>
       </Card>
-
-      <TelesalesActionLog from={fromStr} to={toStr} staffId={staffFilter === "all" ? undefined : staffFilter} />
 
       {/* Drilldown sheet */}
       <Sheet open={!!drill} onOpenChange={(o) => !o && setDrill(null)}>
