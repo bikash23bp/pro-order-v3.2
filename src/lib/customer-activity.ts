@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
-export type ActivitySummary = { phone_key: string; total: number; action: string; staff_name: string | null; created_at: string };
+export type ActivitySummary = { phone_key: string; total: number; action: string; staff_name: string | null; created_at: string; calls?: number; whatsapps?: number };
 export type ActivityLog = { id: string; action: string; note: string | null; staff_name: string | null; created_at: string };
 
 // Table and functions are newer than the generated Supabase types.
