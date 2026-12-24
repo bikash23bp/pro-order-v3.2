@@ -3,12 +3,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays, startOfDay, endOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
 import { CalendarIcon, Loader2 } from "lucide-react";
-import {
-  getTelesalesStaffReport,
-  getTelesalesDrilldown,
-  type TeleStaffReportRow,
-  type TeleDrilldownItem,
-} from "@/lib/telesales.functions";
+import type { TeleDrilldownItem } from "@/lib/telesales.functions";
+import { getTeleReport, getTeleReportDrill, type ReportRow } from "@/lib/telesales-report.functions";
+import { TelesalesActionLog } from "@/components/telesales-action-log";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +28,9 @@ const METRIC_LABEL: Record<string, string> = {
   call_back_later: "Call Back Later",
   orders: "Attributed Orders",
   revenue: "Revenue",
+  call: "Call",
+  whatsapp: "WhatsApp",
+  all: "সব একশন",
 };
 
 type Metric = keyof typeof METRIC_LABEL;
@@ -107,7 +107,7 @@ function DateRangeFilter({
           {p.label}
         </Button>
       ))}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={(o) => { if (o) { setTempFrom(value.from); setTempTo(value.to); } setOpen(o); }}>
         <PopoverTrigger asChild>
           <Button
             size="sm"
@@ -120,9 +120,9 @@ function DateRangeFilter({
               : "Custom"}
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 pointer-events-auto" align="end">
+        <PopoverContent className="w-auto max-w-[95vw] max-h-[75vh] overflow-auto p-0 pointer-events-auto" align="end">
           <div className="p-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div>
                 <div className="mb-1 text-muted-foreground">From</div>
                 <Calendar
@@ -198,21 +198,24 @@ export function TelesalesReport() {
   const fromStr = format(range.from, "yyyy-MM-dd");
   const toStr = format(range.to, "yyyy-MM-dd");
 
-  const reportFn = useServerFn(getTelesalesStaffReport);
-  const drillFn = useServerFn(getTelesalesDrilldown);
+  const reportFn = useServerFn(getTeleReport);
+  const drillFn = useServerFn(getTeleReportDrill);
 
   const reportQ = useQuery({
-    queryKey: ["tele-report", fromStr, toStr],
+    queryKey: ["tele-report-v2", fromStr, toStr],
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: () => reportFn({ data: { from: fromStr, to: toStr } }),
   });
 
   const drillQ = useQuery({
-    queryKey: ["tele-drill", drill?.staffId, drill?.metric, fromStr, toStr],
+    queryKey: ["tele-drill-v2", drill?.staffId, drill?.metric, fromStr, toStr],
+    staleTime: 0,
     queryFn: () =>
       drill
         ? drillFn({
             data: {
-              staffId: drill.staffId,
+              staffId: drill.staffId!,
               metric: drill.metric,
               from: fromStr,
               to: toStr,
@@ -222,11 +225,13 @@ export function TelesalesReport() {
     enabled: !!drill,
   });
 
-  const rows = reportQ.data ?? [];
+  const [staffFilter, setStaffFilter] = useState("all");
+  const allRows = reportQ.data ?? [];
+  const rows = staffFilter === "all" ? allRows : allRows.filter((r) => r.staff_id === staffFilter);
 
   const totals = useMemo(() => {
-    const t: TeleStaffReportRow = {
-      staff_id: null, staff_name: "Total",
+    const t: ReportRow = {
+      staff_id: null, staff_name: "Total", all: 0, call: 0, whatsapp: 0, call_leads: 0, whatsapp_leads: 0,
       assigned: 0, pending: 0, complete: 0, hold: 0,
       phone_off: 0, not_received: 0, will_take_later: 0, fraud: 0, call_back_later: 0,
       orders: 0, revenue: 0, completion_pct: 0,
@@ -237,12 +242,14 @@ export function TelesalesReport() {
       t.will_take_later += r.will_take_later; t.fraud += r.fraud;
       t.call_back_later += r.call_back_later;
       t.orders += r.orders; t.revenue += r.revenue;
+      t.all += r.all; t.call += r.call; t.whatsapp += r.whatsapp;
+      t.call_leads += r.call_leads; t.whatsapp_leads += r.whatsapp_leads;
     }
     t.completion_pct = t.assigned > 0 ? Math.round((t.complete / t.assigned) * 100) : 0;
     return t;
   }, [rows]);
 
-  const openDrill = (row: TeleStaffReportRow, metric: Metric) => {
+  const openDrill = (row: ReportRow, metric: Metric) => {
     setDrill({ staffId: row.staff_id, staffName: row.staff_name, metric });
   };
 
@@ -256,6 +263,15 @@ export function TelesalesReport() {
             preset={preset}
             onChange={(r, p) => { setRange(r); setPreset(p); }}
           />
+          <select
+            aria-label="Staff"
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={staffFilter}
+            onChange={(e) => setStaffFilter(e.target.value)}
+          >
+            <option value="all">সব স্টাফ</option>
+            {allRows.map((r) => <option key={r.staff_id} value={r.staff_id!}>{r.staff_name}</option>)}
+          </select>
           <div className="ml-auto text-xs text-muted-foreground">
             {rows.length} staff shown
           </div>
@@ -264,7 +280,7 @@ export function TelesalesReport() {
 
       {/* Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-        <StatCard label="All Activity" value={totals.pending + totals.complete + totals.hold + totals.phone_off + totals.not_received + totals.will_take_later + totals.fraud + totals.call_back_later} tone="text-foreground" />
+        <StatCard label="All Activity" value={totals.all} tone="text-foreground" />
         <StatCard label="Total Assigned" value={totals.assigned} tone="text-blue-500" />
         <StatCard label="Complete" value={totals.complete} tone="text-emerald-500" />
         <StatCard label="Pending" value={totals.pending} tone="text-amber-500" />
@@ -279,11 +295,13 @@ export function TelesalesReport() {
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Staff Performance</CardTitle>
           <CardDescription className="text-xs">
-            এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; Attributed Orders মানে staff-এর নামে credited order.
+            এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; Attributed Orders মানে নিজের এসাইন করা লিডে, Telesales সোর্সে, স্টাফের নিজের তৈরি অর্ডার।
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
-          {reportQ.isLoading ? (
+          {reportQ.error ? (
+            <p className="text-sm text-destructive text-center py-12">{(reportQ.error as Error).message}</p>
+          ) : reportQ.isLoading ? (
             <div className="flex items-center justify-center py-12 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading…
             </div>
@@ -298,6 +316,8 @@ export function TelesalesReport() {
                   <TableHead>Staff</TableHead>
                   <TableHead className="text-right">All</TableHead>
                   <TableHead className="text-right">Assigned</TableHead>
+                  <TableHead className="text-right">Call</TableHead>
+                  <TableHead className="text-right">WhatsApp</TableHead>
                   <TableHead className="text-right">Pending</TableHead>
                   <TableHead className="text-right">Complete</TableHead>
                   <TableHead className="text-right">Hold</TableHead>
@@ -313,12 +333,13 @@ export function TelesalesReport() {
               </TableHeader>
               <TableBody>
                 {rows.map((r) => {
-                  const all = r.pending + r.complete + r.hold + r.phone_off + r.not_received + r.will_take_later + r.fraud + r.call_back_later;
                   return (
                   <TableRow key={r.staff_id ?? "unassigned"}>
                     <TableCell className="font-medium">{r.staff_name}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{all}</TableCell>
-                    <TableCell className="text-right"><NumCell value={r.assigned} onClick={() => openDrill(r, "assigned")} tone="text-blue-500" /></TableCell>
+                    <TableCell className="text-right"><NumCell value={r.all} onClick={r.all ? () => openDrill(r, "all") : undefined} /></TableCell>
+                    <TableCell className="text-right"><NumCell value={r.assigned} onClick={r.assigned ? () => openDrill(r, "assigned") : undefined} tone="text-blue-500" /></TableCell>
+                    <TableCell className="text-right"><NumCell value={r.call} onClick={r.call ? () => openDrill(r, "call") : undefined} />{r.call > 0 && <div className="text-[10px] text-muted-foreground">{r.call_leads} জন</div>}</TableCell>
+                    <TableCell className="text-right"><NumCell value={r.whatsapp} onClick={r.whatsapp ? () => openDrill(r, "whatsapp") : undefined} />{r.whatsapp > 0 && <div className="text-[10px] text-muted-foreground">{r.whatsapp_leads} জন</div>}</TableCell>
                     <TableCell className="text-right"><NumCell value={r.pending} onClick={r.pending ? () => openDrill(r, "pending") : undefined} tone="text-amber-500" /></TableCell>
                     <TableCell className="text-right"><NumCell value={r.complete} onClick={r.complete ? () => openDrill(r, "complete") : undefined} tone="text-emerald-500" /></TableCell>
                     <TableCell className="text-right"><NumCell value={r.hold} onClick={r.hold ? () => openDrill(r, "hold") : undefined} tone="text-muted-foreground" /></TableCell>
@@ -340,8 +361,10 @@ export function TelesalesReport() {
                 })}
                 <TableRow className="bg-muted/40 font-semibold">
                   <TableCell>Total</TableCell>
-                  <TableCell className="text-right">{totals.pending + totals.complete + totals.hold + totals.phone_off + totals.not_received + totals.will_take_later + totals.fraud + totals.call_back_later}</TableCell>
+                  <TableCell className="text-right">{totals.all}</TableCell>
                   <TableCell className="text-right">{totals.assigned}</TableCell>
+                  <TableCell className="text-right">{totals.call}</TableCell>
+                  <TableCell className="text-right">{totals.whatsapp}</TableCell>
                   <TableCell className="text-right">{totals.pending}</TableCell>
                   <TableCell className="text-right">{totals.complete}</TableCell>
                   <TableCell className="text-right">{totals.hold}</TableCell>
@@ -364,6 +387,8 @@ export function TelesalesReport() {
           )}
         </CardContent>
       </Card>
+
+      <TelesalesActionLog from={fromStr} to={toStr} staffId={staffFilter === "all" ? undefined : staffFilter} />
 
       {/* Drilldown sheet */}
       <Sheet open={!!drill} onOpenChange={(o) => !o && setDrill(null)}>
@@ -425,8 +450,11 @@ export function TelesalesReport() {
                         <TableCell className="font-mono text-xs">{it.phone}</TableCell>
                         <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">{it.address ?? "—"}</TableCell>
                         <TableCell><Badge variant="outline" className="text-xs capitalize">{it.status}</Badge></TableCell>
-                        <TableCell className="text-xs">{it.last_action ? METRIC_LABEL[it.last_action] ?? it.last_action : "—"}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{format(new Date(it.updated_at), "MMM d")}</TableCell>
+                        <TableCell className="text-xs">
+                          {it.last_action ? METRIC_LABEL[it.last_action] ?? it.last_action : "—"}
+                          {(it as { times?: number }).times ? <div className="text-[11px] font-semibold">{(it as { times?: number }).times} বার</div> : null}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{new Date(it.updated_at).toLocaleString()}</TableCell>
                       </TableRow>
                     ),
                   )}
