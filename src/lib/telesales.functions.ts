@@ -119,6 +119,21 @@ function isMissingReviewTableError(error: unknown): boolean {
     || message.includes('relation "customer_reviews" does not exist');
 }
 
+/** .in() with hundreds of values makes the URL too long, and results stop at 1000 rows. */
+async function inChunks<T>(values: string[], build: (part: string[]) => any): Promise<{ data: T[]; error: any }> {
+  const data: T[] = [];
+  for (let i = 0; i < values.length; i += 200) {
+    const part = values.slice(i, i + 200);
+    for (let from = 0; ; from += 1000) {
+      const { data: rows, error } = await build(part).range(from, from + 999);
+      if (error) throw error;
+      data.push(...((rows ?? []) as T[]));
+      if ((rows?.length ?? 0) < 1000) break;
+    }
+  }
+  return { data, error: null };
+}
+
 export const listTelesalesAssignments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
@@ -129,7 +144,7 @@ export const listTelesalesAssignments = createServerFn({ method: "POST" })
       assignedTo: z.string().uuid().nullable().optional(),
       search: z.string().max(200).optional(),
       page: z.number().int().min(1).default(1),
-      limit: z.number().min(1).max(100).default(20),
+      limit: z.number().min(1).max(1000).default(20),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -195,13 +210,13 @@ export const listTelesalesAssignments = createServerFn({ method: "POST" })
     const userIds = [...new Set(list.map((r) => r.assigned_to).filter(Boolean) as string[])];
 
     const [{ data: customers }, profiles, dupRowsRes] = await Promise.all([
-      supabase.from("imported_customers")
-        .select("id, name, phone, address").in("id", customerIds),
+      inChunks<any>(customerIds, (part) =>
+        supabase.from("imported_customers").select("id, name, phone, address").in("id", part).order("id")),
       userIds.length
         ? supabase.from("profiles").select("id, full_name, email").in("id", userIds)
         : Promise.resolve({ data: [] as { id: string; full_name: string | null; email: string | null }[] }),
-      supabase.from("telesales_assignments")
-        .select("customer_id").in("customer_id", customerIds),
+      inChunks<any>(customerIds, (part) =>
+        supabase.from("telesales_assignments").select("customer_id").in("customer_id", part).order("id")),
     ]);
 
     const cMap = new Map((customers ?? []).map((c) => [c.id, c]));
@@ -218,12 +233,16 @@ export const listTelesalesAssignments = createServerFn({ method: "POST" })
     const reviewMap = new Map<string, { sum: number; ids: Set<string> }>();
     if (phones.length) {
       const [{ data: orderPhones }, { data: complaints }, reviewRes] = await Promise.all([
-        supabase.from("orders").select("phone_normalized").in("phone_normalized", phones),
+        inChunks<any>(phones, (part) =>
+          supabase.from("orders").select("phone_normalized").in("phone_normalized", part).order("id")),
         rawPhones.length
-          ? supabase.from("customer_complaints").select("phone, status").in("phone", rawPhones)
+          ? inChunks<any>(rawPhones, (part) =>
+              supabase.from("customer_complaints").select("phone, status").in("phone", part).order("id"))
           : Promise.resolve({ data: [] as { phone: string; status: string }[] }),
         rawPhones.length
-          ? (supabase as any).from("customer_reviews").select("id, phone, rating").in("phone", rawPhones)
+          ? inChunks<any>(rawPhones, (part) =>
+              (supabase as any).from("customer_reviews").select("id, phone, rating").in("phone", part).order("id"))
+              .catch((e: any) => ({ data: [] as any[], error: e }))
           : Promise.resolve({ data: [] as { id: string; phone: string; rating: number }[], error: null }),
       ]);
       for (const r of orderPhones ?? []) {
@@ -537,25 +556,30 @@ export const bulkUpdateTelesalesStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
     z.object({
-      ids: z.array(z.string().uuid()).min(1).max(500),
+      ids: z.array(z.string().uuid()).min(1).max(1000),
       status: StatusSchema,
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
-    const { error, count } = await supabase
-      .from("telesales_assignments")
-      .update(
-        { status: data.status, last_action: null, last_contacted_at: new Date().toISOString() },
-        { count: "exact" },
-      )
-      .in("id", data.ids);
-    if (error) throw new Error(error.message);
+    let count = 0;
+    for (let n = 0; n < data.ids.length; n += 200) {
+      const ids = data.ids.slice(n, n + 200);
+      const res = await supabase
+        .from("telesales_assignments")
+        .update(
+          { status: data.status, last_action: null, last_contacted_at: new Date().toISOString() },
+          { count: "exact" },
+        )
+        .in("id", ids);
+      if (res.error) throw new Error(res.error.message);
+      count += res.count ?? 0;
+    }
     const { error: logError } = await supabase.from("telesales_call_logs").insert(
       data.ids.map((id) => ({ assignment_id: id, status_to: data.status, created_by: context.userId })),
     );
     if (logError) console.error("bulk status log failed", logError.message);
-    return count ?? 0;
+    return count;
   });
 
 export type TeleDuplicateRow = {
