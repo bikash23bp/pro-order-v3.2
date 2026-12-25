@@ -39,6 +39,7 @@ import { TelesalesPnLReport } from "@/components/telesales-pnl-report";
 
 import { TeleTemplatesSettings } from "@/components/tele-templates-settings";
 import { DuplicateCleaner } from "@/components/telesales-dedupe";
+import { CustomerPager } from "@/components/customers/CustomerPager";
 import { ActivityBadge, ActivityList } from "@/components/customer-activity";
 import { activityKey, useActivitySummaries, useLogContact } from "@/lib/customer-activity";
 import { useTeleTemplate } from "@/hooks/use-tele-template";
@@ -144,6 +145,8 @@ function TelesalesPage() {
         search: search.trim() || undefined,
       } });
     },
+    // keep the current page on screen while the next one loads
+    placeholderData: (prev) => prev,
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });
@@ -226,9 +229,13 @@ function TelesalesPage() {
     if (!assignedTo && !window.confirm(`${selected.size} টি টেলিসেলস থেকে মুছে যাবে (কল হিস্ট্রিসহ)। নিশ্চিত?`)) return;
     try {
       const ids = [...selected];
-      const results = await Promise.allSettled(
-        ids.map((id) => reassignFn({ data: { id, assignedTo } })),
-      );
+      // 10 at a time, so hundreds of selected rows do not flood the server
+      const results: PromiseSettledResult<unknown>[] = [];
+      for (let i = 0; i < ids.length; i += 10) {
+        results.push(...await Promise.allSettled(
+          ids.slice(i, i + 10).map((id) => reassignFn({ data: { id, assignedTo } })),
+        ));
+      }
       const ok = results.filter((r) => r.status === "fulfilled").length;
       const failed = results.length - ok;
       if (ok) toast.success(assignedTo === null ? `${ok} টি মুছে ফেলা হয়েছে${failed ? ` (${failed} টি মুছা যায়নি)` : ""}` : `Reassigned ${ok} to ${label}${failed ? ` (${failed} failed)` : ""}`);
@@ -1678,21 +1685,6 @@ function PaginationFooter({
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
-  const pages: (number | "...")[] = [];
-  const add = (n: number) => { if (!pages.includes(n)) pages.push(n); };
-  add(1);
-  for (let i = page - 1; i <= page + 1; i++) {
-    if (i > 1 && i < totalPages) add(i);
-  }
-  if (totalPages > 1) add(totalPages);
-  const withGaps: (number | "...")[] = [];
-  for (let i = 0; i < pages.length; i++) {
-    const cur = pages[i] as number;
-    const prev = pages[i - 1] as number | undefined;
-    if (typeof prev === "number" && cur - prev > 1) withGaps.push("...");
-    withGaps.push(cur);
-  }
-
   return (
     <div className="flex items-center justify-between gap-3 flex-wrap pt-3 mt-2 border-t text-xs text-muted-foreground">
       <div>Showing {from}–{to} of {total}</div>
@@ -1700,28 +1692,12 @@ function PaginationFooter({
         <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
           <SelectTrigger className="h-8 w-[88px]"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="20">20 / page</SelectItem>
-            <SelectItem value="50">50 / page</SelectItem>
-            <SelectItem value="100">100 / page</SelectItem>
+            {[20, 50, 100, 250, 500, 1000].map((n) => (
+              <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>
+            ))}
           </SelectContent>
         </Select>
-        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>Previous</Button>
-        <div className="flex items-center gap-1">
-          {withGaps.map((p, i) =>
-            p === "..." ? (
-              <span key={`gap-${i}`} className="px-1">…</span>
-            ) : (
-              <Button
-                key={p}
-                size="sm"
-                variant={p === page ? "default" : "outline"}
-                className="h-8 min-w-8 px-2"
-                onClick={() => onPageChange(p)}
-              >{p}</Button>
-            ),
-          )}
-        </div>
-        <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))}>Next</Button>
+        <CustomerPager page={page} totalPages={totalPages} onChange={onPageChange} />
       </div>
     </div>
   );
