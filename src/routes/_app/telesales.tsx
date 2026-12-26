@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  listTelesalesAssignments, getTelesalesCounts, assignTelesalesCustomers,
+  listTelesalesAssignments, getTelesalesCounts, getTelesalesOrderCount, assignTelesalesCustomers,
   updateTelesalesAssignment, bulkUpdateTelesalesStatus, getTelesalesDetail,
   listTelesalesStaff, listUnassignedCustomers, importTelesalesCustomers,
   reassignTelesalesAssignment, listSystemCustomersForTelesales,
@@ -155,6 +155,16 @@ function TelesalesPage() {
     queryKey: ["telesales-counts", assignedFilter],
     queryFn: () => fetchCounts({ data: { assignedTo: assignedToFilter } }) as Promise<Record<string, number>>,
     staleTime: 30_000,
+    gcTime: 5 * 60_000,
+  });
+
+  // Loaded on its own: the other tab numbers do not wait for it.
+  const fetchOrderCount = useServerFn(getTelesalesOrderCount);
+  const orderCountQ = useQuery({
+    queryKey: ["telesales-counts", "orders", assignedFilter],
+    enabled: assignedToFilter !== null, // "Unassigned" keeps the plain number
+    queryFn: () => fetchOrderCount({ data: { assignedTo: assignedToFilter ?? undefined } }),
+    staleTime: 60_000,
     gcTime: 5 * 60_000,
   });
 
@@ -352,7 +362,7 @@ function TelesalesPage() {
             <TabsList className="h-auto flex-wrap justify-start">
               {STATUS_KEYS.map((s) => (
                 <TabsTrigger key={s} value={s} className="capitalize">
-                  {STATUS_LABEL[s]} ({counts[s] ?? 0})
+                  {STATUS_LABEL[s]} ({s === "order" && assignedToFilter !== null ? orderCountQ.data ?? (orderCountQ.isError ? counts[s] ?? 0 : "…") : counts[s] ?? 0})
                 </TabsTrigger>
               ))}
               {ACTION_KEYS.map((k) => {
