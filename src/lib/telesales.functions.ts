@@ -299,6 +299,19 @@ export const listTelesalesAssignments = createServerFn({ method: "POST" })
     return { rows: result, total: count ?? result.length } as TeleAssignmentsPage;
   });
 
+/** Number of linked ORDERS. Separate from the other counts so it never holds them back. */
+export const getTelesalesOrderCount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ assignedTo: z.string().uuid().optional() }).parse(input))
+  .handler(async ({ data, context }) => {
+    // The database function limits non-admins to their own orders.
+    const { data: n, error } = await (context.supabase as any).rpc("telesales_order_count", {
+      _staff: data.assignedTo ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return Number(n);
+  });
+
 export const getTelesalesCounts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
@@ -339,18 +352,8 @@ export const getTelesalesCounts = createServerFn({ method: "POST" })
       exactCount((q) => q.eq("last_action", "call_back_later")),
     ]);
 
-    // Linked Orders shows the number of orders (a repeat order counts again), same as the report.
-    let orderTotal = order;
-    if (data.assignedTo !== null) {
-      const { data: n, error: nError } = await (supabase as any).rpc("telesales_order_count", {
-        _staff: data.assignedTo ?? (isAdmin ? null : userId),
-      });
-      if (nError) console.error("telesales_order_count failed", nError.message);
-      else orderTotal = Number(n);
-    }
-
     return {
-      all, order: orderTotal,
+      all, order,
       pending, complete, hold, total: all,
       phone_off, not_received, will_take_later, fraud, call_back_later,
     };
