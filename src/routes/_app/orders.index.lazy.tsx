@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { DuplicateBadge } from "@/components/orders/DuplicateBadge";
 import { CancelReasonDialog } from "@/components/orders/CancelReasonDialog";
+import { OrderCustomerBadges } from "@/components/customers/CustomerBadges";
 import { listAllTagsByPhone, normalizePhoneKey, CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { getDuplicatePhones } from "@/lib/duplicates.functions";
 import { normalizePhoneClient } from "@/lib/duplicates.shared";
@@ -517,7 +518,10 @@ function OrdersPage() {
     if (tagFilter === "all") return null;
     return Object.entries(tagsByPhone)
       .filter(([, tags]) => tags.includes(tagFilter as CustomerTag))
-      .map(([phone]) => phone);
+      .flatMap(([phone]) => {
+        const ten = phone.slice(-10);
+        return ten.length === 10 ? [`0${ten}`, ten] : [phone];
+      });
   }, [tagFilter, tagsByPhone, search.dup, dupePhones]);
 
   const effectiveStatusFilter = useMemo(() => {
@@ -2184,6 +2188,7 @@ function OrdersPage() {
                   : undefined;
                 return (
                   <div key={r.id} className={ringClass}>
+                    <OrderCustomerBadges phone={r.customer_phone} wholesale={r.customer_type === "wholesale"} />
                     {blockReason && (
                       <div
                         className="flex items-center gap-2 px-3 py-1.5 rounded-t-md bg-red-600/15 border border-red-600/40 text-red-700 dark:text-red-300 text-xs font-semibold"
