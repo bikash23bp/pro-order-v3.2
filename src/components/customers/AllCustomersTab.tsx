@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { blockCustomers } from "./BlockedCustomersTab";
 import { customerTier } from "@/lib/customer-tier";
+import { useRowsWithAllTags, WholesaleBadge } from "@/components/customers/CustomerBadges";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,10 +50,11 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
   const fetchAssignees = useServerFn(listFollowUpAssignees);
   const createTasks = useServerFn(bulkCreateFollowUpTasks);
   const [importOpen, setImportOpen] = useState(false);
-  const rows = useMemo(
+  const typeRows = useMemo(
     () => customerType ? source.rows.filter((r) => r.is_wholesale === (customerType === "wholesale")) : source.rows,
     [source.rows, customerType],
   );
+  const rows = useRowsWithAllTags(typeRows);
   const loading = source.loading && source.rows.length === 0;
   const [q, setQ] = useState("");
   const [smsTo, setSmsTo] = useState<CustomerStat | null>(null);
@@ -463,6 +465,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                         {r.name ?? "—"}
                       </button>
                       <MemberBadge phone={r.phone} />
+                      <WholesaleBadge show={r.is_wholesale} />
                       {customerTier(r.total_orders - r.cancelled_orders) && (
                         <Badge variant="outline">{customerTier(r.total_orders - r.cancelled_orders)}</Badge>
                       )}

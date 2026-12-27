@@ -29,6 +29,7 @@ import { useAllCustomers } from "@/hooks/use-all-customers";
 import { LoadStatus } from "@/components/customers/LoadStatus";
 import { inBatches, sumBy } from "@/lib/fetch-all";
 import { CustomerPager } from "@/components/customers/CustomerPager";
+import { useRowsWithAllTags } from "@/components/customers/CustomerBadges";
 import { PAGE_SIZES, DATE_LABEL, rangeFor, type DatePreset } from "./shared";
 
 type Staff = { id: string; name: string };
@@ -36,7 +37,7 @@ type Assignee = { id: string; display_name: string; email: string | null; role: 
 
 export function TaggedCustomersTab() {
   const source = useAllCustomers();
-  const rows = source.rows;
+  const rows = useRowsWithAllTags(source.rows);
   const sendSms = useServerFn(sendBulkCustomerSms);
   const sendWa = useServerFn(sendBulkWhatsapp);
   const fetchWaSettings = useServerFn(getWhatsappSettings);
