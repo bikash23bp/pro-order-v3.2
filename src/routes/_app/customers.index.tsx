@@ -4,12 +4,13 @@ import { z } from "zod";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { AllCustomersTab } from "@/components/customers/AllCustomersTab";
 import { MembershipTab } from "@/components/customers/MembershipTab";
+import { BlockedCustomersTab } from "@/components/customers/BlockedCustomersTab";
 import { RepeatCustomersTab } from "@/components/customers/RepeatCustomersTab";
 import { TaggedCustomersTab } from "@/components/customers/TaggedCustomersTab";
 import { supabase } from "@/integrations/supabase/client";
 
 const searchSchema = z.object({
-  tab: z.enum(["all", "repeat", "tagged", "membership", "retail", "wholesale"]).optional(),
+  tab: z.enum(["all", "repeat", "tagged", "membership", "retail", "wholesale", "blocked"]).optional(),
 });
 
 export const Route = createFileRoute("/_app/customers/")({
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_app/customers/")({
   component: CustomersPage,
 });
 
-type Tab = "all" | "repeat" | "tagged" | "membership" | "retail" | "wholesale";
+type Tab = "all" | "repeat" | "tagged" | "membership" | "retail" | "wholesale" | "blocked";
 
 function CustomersPage() {
   const search = useSearch({ from: "/_app/customers/" });
@@ -55,6 +56,9 @@ function CustomersPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">Manage your customer base, repeat buyers, tagged segments and membership program.</p>
       </div>
+      <button className="text-sm underline" onClick={() => navigate({ search: { tab: tab === "blocked" ? "all" : "blocked" } })}>
+        {tab === "blocked" ? "← সব কাস্টমার" : "এসাইন ব্লক তালিকা"}
+      </button>
       <Tabs value={tab} onValueChange={(v) => navigate({ search: { tab: v as Tab } })} className="space-y-4">
         <TabsContent value="all" className="space-y-4">
           <AllCustomersTab />
@@ -64,6 +68,9 @@ function CustomersPage() {
         </TabsContent>
         <TabsContent value="wholesale" className="space-y-4">
           <AllCustomersTab customerType="wholesale" />
+        </TabsContent>
+        <TabsContent value="blocked">
+          <BlockedCustomersTab />
         </TabsContent>
         <TabsContent value="repeat" className="space-y-4">
           <RepeatCustomersTab />

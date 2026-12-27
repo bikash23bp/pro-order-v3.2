@@ -754,10 +754,16 @@ export const importTelesalesCustomers = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: roleRow } = await supabase
+    const { userId } = context;
+    const { data: roleRow } = await context.supabase
       .from("user_roles").select("role").eq("user_id", userId).maybeSingle();
-    if ((roleRow?.role !== "admin" && roleRow?.role !== "business_owner")) throw new Error("Only admins can import customers");
+    if (roleRow?.role !== "admin" && roleRow?.role !== "business_owner") {
+      const { data: perms } = await context.supabase
+        .from("user_permissions").select("can_manage_telesales").eq("user_id", userId).maybeSingle();
+      if (!perms?.can_manage_telesales) throw new Error("You do not have permission to import customers");
+    }
+    // অনুমতি যাচাইয়ের পর RLS বাইপাস করে লেখা
+    const { supabaseAdmin: supabase } = await import("@/integrations/supabase/client.server");
 
     // Keep EVERY input row (per-row assignment). Only skip rows whose phone
     // can't be normalized. imported_customers.phone is UNIQUE — so we dedupe
@@ -919,10 +925,16 @@ export const assignSystemCustomersToTelesales = createServerFn({ method: "POST" 
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: roleRow } = await supabase
+    const { userId } = context;
+    const { data: roleRow } = await context.supabase
       .from("user_roles").select("role").eq("user_id", userId).maybeSingle();
-    if ((roleRow?.role !== "admin" && roleRow?.role !== "business_owner")) throw new Error("Only admins can assign customers");
+    if (roleRow?.role !== "admin" && roleRow?.role !== "business_owner") {
+      const { data: perms } = await context.supabase
+        .from("user_permissions").select("can_manage_telesales").eq("user_id", userId).maybeSingle();
+      if (!perms?.can_manage_telesales) throw new Error("You do not have permission to assign customers");
+    }
+    // অনুমতি যাচাইয়ের পর RLS বাইপাস করে লেখা
+    const { supabaseAdmin: supabase } = await import("@/integrations/supabase/client.server");
 
     // NOTE: no phone-based dedup — একই ফোনে একাধিক entry এলে প্রতিটার জন্য
     // আলাদা assignment তৈরি হবে (per-row)। imported_customers table এ

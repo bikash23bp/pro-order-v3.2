@@ -17,6 +17,8 @@ import { CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { blockCustomers } from "./BlockedCustomersTab";
+import { customerTier } from "@/lib/customer-tier";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -390,6 +392,9 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
           </div>
 
           {selected.size > 0 && (
+            <Button size="sm" variant="destructive" onClick={() => blockCustomers(rows.filter((r) => selected.has(r.phone)))}>এসাইন ব্লক</Button>
+          )}
+          {selected.size > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
               <div className="text-sm">
                 <strong>{selected.size}</strong> selected
@@ -458,10 +463,8 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                         {r.name ?? "—"}
                       </button>
                       <MemberBadge phone={r.phone} />
-                      {r.is_vip && (
-                        <Badge variant="outline" className="bg-amber-500/15 text-amber-400 border-amber-500/30">
-                          <Crown className="h-3 w-3" /> VIP
-                        </Badge>
+                      {customerTier(r.total_orders - r.cancelled_orders) && (
+                        <Badge variant="outline">{customerTier(r.total_orders - r.cancelled_orders)}</Badge>
                       )}
                       <TagBadges tags={(r as any).tags} details={(r as any).tag_details} size="xs" />
                     </div>
