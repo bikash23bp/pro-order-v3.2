@@ -23,7 +23,7 @@ type Tab = "all" | "repeat" | "tagged" | "membership" | "retail" | "wholesale" |
 
 function CustomersPage() {
   const search = useSearch({ from: "/_app/customers/" });
-  const navigate = useNavigate({ from: "/_app/customers/" });
+  const navigate = useNavigate({ from: "/customers/" });
   const tab: Tab = search.tab ?? "all";
 
   // Realtime: notify all customer tabs when orders or tags change.
