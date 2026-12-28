@@ -12,15 +12,13 @@ import { listTelesalesStaff, assignSystemCustomersToTelesales } from "@/lib/tele
 import { ImportCustomersDialog } from "@/components/customers/ImportCustomersDialog";
 import { ExportMenu } from "@/components/ExportMenu";
 import { CustomerProfileDialog } from "@/components/customers/CustomerProfileDialog";
-import { CustomerTagPicker, TagBadges } from "@/components/customers/CustomerTagPicker";
+import { CustomerTagPicker } from "@/components/customers/CustomerTagPicker";
 import { CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { blockCustomers } from "./BlockedCustomersTab";
-import { customerTier } from "@/lib/customer-tier";
-import { useRowsWithAllTags, WholesaleBadge } from "@/components/customers/CustomerBadges";
-import { Badge } from "@/components/ui/badge";
+import { CustomerTagRow, matchesTag, rowTags, useRowsWithAllTags } from "@/components/customers/CustomerBadges";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -148,7 +146,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
       if (productFilter !== "all" && !r.products.includes(productFilter)) return false;
       if (discountFilter === "with" && !r.has_discount) return false;
       if (discountFilter === "without" && r.has_discount) return false;
-      if (tagFilter !== "all" && !(r.tags ?? []).includes(tagFilter as CustomerTag)) return false;
+      if (tagFilter !== "all" && !matchesTag(r, tagFilter)) return false;
       return true;
     });
   }, [rows, qDebounced, datePreset, customFrom, customTo, sourceFilter, productFilter, discountFilter, tagFilter]);
@@ -359,6 +357,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
               <SelectTrigger className="w-[160px] h-9"><SelectValue placeholder="Tag" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All tags</SelectItem>
+                <SelectItem value="repeat">Repeat</SelectItem>
                 {CUSTOMER_TAGS.map((t) => (
                   <SelectItem key={t} value={t}>{TAG_LABEL[t]}</SelectItem>
                 ))}
@@ -465,11 +464,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                         {r.name ?? "—"}
                       </button>
                       <MemberBadge phone={r.phone} />
-                      <WholesaleBadge show={r.is_wholesale} />
-                      {customerTier(r.total_orders - r.cancelled_orders) && (
-                        <Badge variant="outline">{customerTier(r.total_orders - r.cancelled_orders)}</Badge>
-                      )}
-                      <TagBadges tags={(r as any).tags} details={(r as any).tag_details} size="xs" />
+                      <CustomerTagRow tags={rowTags(r)} orders={r.total_orders - r.cancelled_orders} />
                     </div>
                     <ActivityBadge phone={r.phone} name={r.name} summary={activity?.[activityKey(r.phone)]} />
                   </TableCell>
