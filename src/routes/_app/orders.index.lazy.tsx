@@ -30,6 +30,7 @@ import {
 import { DuplicateBadge } from "@/components/orders/DuplicateBadge";
 import { CancelReasonDialog } from "@/components/orders/CancelReasonDialog";
 import { OrderCustomerBadges } from "@/components/customers/CustomerBadges";
+import { CustomerPager } from "@/components/customers/CustomerPager";
 import { listAllTagsByPhone, normalizePhoneKey, CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { getDuplicatePhones } from "@/lib/duplicates.functions";
 import { normalizePhoneClient } from "@/lib/duplicates.shared";
@@ -245,10 +246,20 @@ const TAB_COLOR_CLASSES: Record<string, {
   purple: { border: "border-purple-500/60", activeBg: "bg-[#00B795]",  activeText: "text-white",  pillBg: "bg-purple-600",  pillText: "text-white", hover: "hover:bg-purple-500/15" },
 };
 
-const PRESET_LABELS: Record<PresetKey, string> = {
+type OrderPreset = PresetKey | "last30";
+
+const rangeFor = (p: OrderPreset): DateRange => {
+  if (p !== "last30") return presetRange(p);
+  const from = new Date();
+  from.setDate(from.getDate() - 29);
+  return { from: startOfDay(from), to: endOfDay(new Date()) };
+};
+
+const PRESET_LABELS: Record<OrderPreset, string> = {
   all: "All Time",
   today: "Today",
   yesterday: "Yesterday",
+  last30: "Last 30 Days",
   week: "This Week",
   month: "This Month",
   year: "This Year",
@@ -361,7 +372,7 @@ function OrdersPage() {
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [tagsByPhone, setTagsByPhone] = useState<Record<string, CustomerTag[]>>({});
   const [dateRange, setDateRange] = useState<DateRange>(() => presetRange("last365"));
-  const [datePreset, setDatePreset] = useState<PresetKey>("all");
+  const [datePreset, setDatePreset] = useState<OrderPreset>("all");
   const [advanceOnly, setAdvanceOnly] = useState(Boolean(search.advanceOnly));
   const [customOpen, setCustomOpen] = useState(false);
   const [tempFrom, setTempFrom] = useState<Date | undefined>(undefined);
@@ -1657,8 +1668,8 @@ function OrdersPage() {
                   // otherwise the Popover closes the moment it opens.
                   setTimeout(() => setCustomOpen(true), 80);
                 } else {
-                  setDateRange(presetRange(val as PresetKey));
-                  setDatePreset(val as PresetKey);
+                  setDateRange(rangeFor(val as OrderPreset));
+                  setDatePreset(val as OrderPreset);
                   goToPage(1);
                 }
               }}
@@ -1667,7 +1678,7 @@ function OrdersPage() {
                 <SelectValue placeholder="Select Date" />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(PRESET_LABELS) as PresetKey[]).map((k) => (
+                {(Object.keys(PRESET_LABELS) as OrderPreset[]).map((k) => (
                   <SelectItem key={k} value={k}>{PRESET_LABELS[k]}</SelectItem>
                 ))}
               </SelectContent>
@@ -2245,49 +2256,7 @@ function OrdersPage() {
               <div className="text-sm text-muted-foreground">
                 Showing {startIndex + 1} to {Math.min(startIndex + limit, totalCount)} of {totalCount} orders
               </div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => goToPage(safePage - 1)}
-                  disabled={safePage <= 1}
-                >
-                  Previous
-                </Button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter((p) => {
-                    if (totalPages <= 7) return true;
-                    if (p === 1 || p === totalPages) return true;
-                    if (p >= safePage - 1 && p <= safePage + 1) return true;
-                    return false;
-                  })
-                  .map((p, idx, arr) => {
-                    const showEllipsis = idx > 0 && p - arr[idx - 1] > 1;
-                    return (
-                      <Fragment key={p}>
-                        {showEllipsis && (
-                          <span className="px-2 text-sm text-muted-foreground">…</span>
-                        )}
-                        <Button
-                          variant={safePage === p ? "default" : "outline"}
-                          size="sm"
-                          className="min-w-[2.25rem]"
-                          onClick={() => goToPage(p)}
-                        >
-                          {p}
-                        </Button>
-                      </Fragment>
-                    );
-                  })}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => goToPage(safePage + 1)}
-                  disabled={safePage >= totalPages}
-                >
-                  Next
-                </Button>
-              </div>
+              <CustomerPager page={safePage} totalPages={totalPages} onChange={goToPage} />
             </div>
           )}
         </CardContent>
