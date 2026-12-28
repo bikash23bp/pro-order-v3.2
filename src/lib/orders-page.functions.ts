@@ -282,13 +282,18 @@ async function fetchOrdersPageWithoutCount(
   buildQuery: (qb: any) => any,
 ) {
   const runQuery = async (selectCols: string) => {
-    let qb: any = context.supabase.from("orders").select(selectCols);
+    // count "exact": the real number of pages, in the same request
+    let qb: any = context.supabase.from("orders").select(selectCols, { count: "exact" });
     qb = buildQuery(qb);
     return await orderByListDefault(qb, data.status)
       .range(offset, offset + data.limit);
   };
 
-  let { data: fetchedRows, error } = await runQuery(ORDER_LIST_SELECT);
+  let { data: fetchedRows, error, count } = await runQuery(ORDER_LIST_SELECT);
+  // asked for a page past the end (e.g. after orders moved to another status)
+  if (error?.code === "PGRST103" && data.page > 1) {
+    return fetchOrdersPageWithoutCount(context, { ...data, page: 1 }, 0, buildQuery);
+  }
   if (error) {
     if (isStatementTimeout(error)) return { rows: [], totalCount: 0, currentPage: data.page, timedOut: true };
     if (isMissingForwardedColumn(error)) {
@@ -315,7 +320,7 @@ async function fetchOrdersPageWithoutCount(
   const orders = fetched.slice(0, data.limit);
   return {
     rows: await enrichOrdersForList(context, orders),
-    totalCount: offset + orders.length + (hasMore ? 1 : 0),
+    totalCount: count ?? offset + orders.length + (hasMore ? 1 : 0),
     currentPage: data.page,
     estimatedTotal: true,
   };
