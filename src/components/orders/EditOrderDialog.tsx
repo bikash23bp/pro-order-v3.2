@@ -1,3 +1,4 @@
+import { SmsHistoryButton } from "@/components/sms-tools";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, Crown, Link2, Loader2, Plus, ShieldAlert, User2, X } from "lucide-react";
@@ -438,6 +439,7 @@ export function EditOrderDialog({
               </span>
             )}
           </DialogTitle>
+          <div><SmsHistoryButton phone={phone} /></div>
         </DialogHeader>
         <BlockCustomerDialog
           open={blockOpen}
