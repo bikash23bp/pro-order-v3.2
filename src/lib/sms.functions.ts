@@ -168,12 +168,58 @@ async function logSms(supabase: any, row: {
   });
 }
 
-async function loadSettings(supabase: any): Promise<SmsSettings> {
-  const { data, error } = await supabase.from("sms_settings").select("*").eq("id", true).maybeSingle();
+// Settings (with the API key) are admin-only in the database. Sending happens on the
+// server, so signed-in staff can send without ever seeing the key.
+async function loadSettings(_supabase: any): Promise<SmsSettings> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await (supabaseAdmin as any).from("sms_settings").select("*").eq("id", true).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("SMS settings not found");
   return data as SmsSettings;
 }
+
+/** A small batch of personalised messages. The browser calls it repeatedly. */
+export const sendSmsBatch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({
+      items: z.array(z.object({
+        phone: z.string().min(5).max(30),
+        name: z.string().max(255).nullable().optional(),
+        order_id: z.string().uuid().nullable().optional(),
+        order_number: z.union([z.string(), z.number()]).nullable().optional(),
+      })).min(1).max(15),
+      message: z.string().min(1).max(1000),
+      coupon: z.string().max(100).default(""),
+      offer: z.string().max(300).default(""),
+      trigger: z.string().max(40).default("telesales"),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const settings = await loadSettings(supabase);
+    const { data: me } = await supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+    const logs: Record<string, unknown>[] = [];
+    let sent = 0, failed = 0, error = "";
+    for (const it of data.items) {
+      const message = renderTemplate(data.message, {
+        name: it.name, order_id: it.order_number, staff: (me as any)?.full_name,
+        coupon: data.coupon, offer: data.offer,
+      });
+      const log = { phone: it.phone, message, order_id: it.order_id ?? null, sent_by: userId, trigger: data.trigger };
+      try {
+        await dispatch(settings, it.phone, message);
+        logs.push({ ...log, status: "sent", error: null });
+        sent++;
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+        logs.push({ ...log, status: "failed", error });
+        failed++;
+      }
+    }
+    await supabase.from("sms_logs").insert(logs as never);
+    return { sent, failed, error };
+  });
 
 export const sendCustomSms = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -349,7 +395,7 @@ export const listSmsLogs = createServerFn({ method: "GET" })
       .from("sms_logs")
       .select("id, order_id, phone, message, status, error, trigger, created_at")
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(500);
     if (error) throw new Error(error.message);
     return data ?? [];
   });
