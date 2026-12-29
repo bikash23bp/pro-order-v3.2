@@ -199,7 +199,7 @@ export function MembershipTab() {
     setSmsSending(true);
     try {
       const list = selectedContacts;
-      const parts: any[] = await inBatches(list, 200, (slice) => sendSms({ data: { contacts: slice, message: smsMsg.trim() } }));
+      const parts: any[] = await inBatches(list, 15, (slice) => sendSms({ data: { contacts: slice, message: smsMsg.trim() } }));
       const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setSmsOpen(false); setSmsMsg(""); setSelected(new Set());

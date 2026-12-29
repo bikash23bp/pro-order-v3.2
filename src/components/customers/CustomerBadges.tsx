@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { TagBadges } from "@/components/customers/CustomerTagPicker";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetch-all";
+import { SmsHistoryButton } from "@/components/sms-tools";
 import { customerTier } from "@/lib/customer-tier";
 import type { CustomerTag } from "@/lib/tags.functions";
 
@@ -137,10 +138,10 @@ export function OrderCustomerBadges({ phone, wholesale }: { phone: string | null
     queryFn: () => loadStat(key),
   }).data;
   const tags = effectiveTags(map?.[key], stat?.orders ?? 0, wholesale || !!stat?.wholesale);
-  if (!tags.length && !stat?.orders) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 px-2 py-1">
       <CustomerTagRow tags={tags} orders={stat?.orders ?? 0} />
+      <SmsHistoryButton phone={phone} />
     </div>
   );
 }

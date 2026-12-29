@@ -200,7 +200,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
     setBulkSending(true);
     try {
       const list = contacts;
-      const parts: any[] = await inBatches(list, 200, (slice) => sendBulk({ data: { contacts: slice, message: bulkMessage.trim() } }));
+      const parts: any[] = await inBatches(list, 15, (slice) => sendBulk({ data: { contacts: slice, message: bulkMessage.trim() } }));
       const res = { sent: sumBy(parts, (p) => p.sent), total: sumBy(parts, (p) => p.total), failed: sumBy(parts, (p) => p.failed) };
       toast.success(`Sent ${res.sent} / ${res.total} (${res.failed} failed)`);
       setBulkOpen(false); setBulkMessage(""); setSelected(new Set());
