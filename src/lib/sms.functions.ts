@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { automasParams, checkAutomasReply, isAutomas } from "@/lib/sms-automas";
+import { AUTOMAS_SEND_URL, automasParams, checkAutomasReply, isAutomas } from "@/lib/sms-automas";
 
 const PhoneSchema = z.string().trim().min(3).max(32);
 const MessageSchema = z.string().trim().min(1).max(1000);
@@ -45,19 +45,22 @@ async function dispatch(settings: SmsSettings, phone: string, message: string) {
     text: message,
       };
   const body = new URLSearchParams(payload).toString();
-  const MAX_ATTEMPTS = 3;
+  const MAX_ATTEMPTS = automas ? 1 : 3; // a retry could send (and charge) twice
   const TIMEOUT_MS = 15000;
   let lastErr: Error | null = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        signal: ctrl.signal,
-      });
+      // Automas: the documented GET address works whatever path was typed in Settings.
+      const res = automas
+        ? await fetch(`${AUTOMAS_SEND_URL}?${body}`, { signal: ctrl.signal })
+        : await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body,
+            signal: ctrl.signal,
+          });
       clearTimeout(timer);
       const text = await res.text();
       let parsed: unknown = text;

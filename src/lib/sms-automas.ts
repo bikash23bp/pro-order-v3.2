@@ -1,4 +1,5 @@
 /** Request and reply rules of the Automas SMS gateway (api.automas.com.bd/smsapiv3). */
+export const AUTOMAS_SEND_URL = "https://api.automas.com.bd/smsapiv3";
 export const isAutomas = (url: string) => /(^|\/\/|\.)automas\.com\.bd/i.test(url);
 
 export function automasParams(apiKey: string, sender: string, phone: string, message: string): Record<string, string> {
