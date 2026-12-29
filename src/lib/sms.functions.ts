@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { automasParams, checkAutomasReply, isAutomas } from "@/lib/sms-automas";
 
 const PhoneSchema = z.string().trim().min(3).max(32);
 const MessageSchema = z.string().trim().min(1).max(1000);
@@ -28,8 +29,11 @@ function renderTemplate(tpl: string, vars: Record<string, string | number | null
 async function dispatch(settings: SmsSettings, phone: string, message: string) {
   if (!settings.enabled) throw new Error("SMS gateway is disabled");
   if (!settings.api_url) throw new Error("SMS gateway URL is not configured");
-  const url = settings.api_url;
-  const payload: Record<string, string> = {
+  const url = settings.api_url.trim();
+  const automas = isAutomas(url);
+  const payload: Record<string, string> = automas
+    ? automasParams(settings.api_key ?? "", settings.sender_id ?? "", phone, message)
+    : {
     api_key: settings.api_key ?? "",
     senderid: settings.sender_id ?? "",
     sender_id: settings.sender_id ?? "",
@@ -39,7 +43,7 @@ async function dispatch(settings: SmsSettings, phone: string, message: string) {
     message,
     msg: message,
     text: message,
-  };
+      };
   const body = new URLSearchParams(payload).toString();
   const MAX_ATTEMPTS = 3;
   const TIMEOUT_MS = 15000;
@@ -71,6 +75,7 @@ async function dispatch(settings: SmsSettings, phone: string, message: string) {
         }
         throw lastErr;
       }
+      if (automas) checkAutomasReply(parsed);
       return parsed;
     } catch (e) {
       clearTimeout(timer);
