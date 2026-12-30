@@ -58,6 +58,7 @@ const entries: SidebarEntry[] = [
   { title: "Complaints", url: "/complaints", icon: MessageSquareWarning },
   { title: "Tasks & Followup", url: "/tasks", icon: ClipboardCheck },
   { title: "TeleSales", url: "/telesales", icon: Headset },
+  { title: "Lead Hub", url: "/leads", icon: Megaphone },
   { title: "Marketing", url: "/marketing", icon: Megaphone },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Inventory", url: "/inventory", icon: Boxes },
