@@ -5,6 +5,7 @@ import { TagBadges } from "@/components/customers/CustomerTagPicker";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { SmsHistoryButton } from "@/components/sms-tools";
+import { TeleTakeButton } from "@/components/tele-lookup";
 import { customerTier } from "@/lib/customer-tier";
 import type { CustomerTag } from "@/lib/tags.functions";
 
@@ -142,6 +143,7 @@ export function OrderCustomerBadges({ phone, wholesale }: { phone: string | null
     <div className="flex flex-wrap items-center gap-1 px-2 py-1">
       <CustomerTagRow tags={tags} orders={stat?.orders ?? 0} />
       <SmsHistoryButton phone={phone} />
+      <TeleTakeButton phone={phone} />
     </div>
   );
 }
