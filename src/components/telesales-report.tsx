@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays, startOfDay, endOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
 import { CalendarIcon, Loader2 } from "lucide-react";
@@ -190,7 +191,14 @@ function NumCell({
   );
 }
 
-export function TelesalesReport() {
+// Lead Hub uses this same screen with its own numbers (straight from the database).
+async function leadRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await (supabase as any).rpc(fn, args);
+  if (error) throw new Error(error.code === "PGRST202" ? "Supabase এ lead-report.sql রান করা হয়নি" : error.message);
+  return data as T;
+}
+
+export function TelesalesReport({ lead = false }: { lead?: boolean }) {
   const today = new Date();
   const last7 = getPresetRange("last7");
   const [range, setRange] = useState<DateRange>(last7);
@@ -204,14 +212,15 @@ export function TelesalesReport() {
   const drillFn = useServerFn(getTeleReportDrill);
 
   const reportQ = useQuery({
-    queryKey: ["tele-report-v2", fromStr, toStr],
+    queryKey: ["tele-report-v2", lead, fromStr, toStr],
     staleTime: 0,
     refetchOnMount: "always",
-    queryFn: () => reportFn({ data: { from: fromStr, to: toStr } }),
+    queryFn: () =>
+      lead ? leadRpc<ReportRow[]>("lead_report", { _from: fromStr, _to: toStr }) : reportFn({ data: { from: fromStr, to: toStr } }),
   });
 
   const drillQ = useQuery({
-    queryKey: ["tele-drill-v2", drill?.staffId, drill?.metric, fromStr, toStr],
+    queryKey: ["tele-drill-v2", lead, drill?.staffId, drill?.metric, fromStr, toStr],
     staleTime: 0,
     queryFn: () =>
       drill
@@ -297,7 +306,9 @@ export function TelesalesReport() {
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Staff Performance</CardTitle>
           <CardDescription className="text-xs">
-            এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; All = মোট একশন। Attributed Orders = Linked Orders, সাথে নিজের লিডে Telesales সোর্সে নিজের তৈরি অর্ডার (যেকোনো স্ট্যাটাস)।
+            {lead
+              ? "বাছাই করা তারিখের হিসাব; All = মোট একশন। Attributed Orders = নিজের এসাইন করা লিডে Telesales সোর্সে নিজের তৈরি অর্ডার।"
+              : "এই রিপোর্টে সব সংখ্যা selected date range অনুযায়ী দেখায়; All = মোট একশন। Attributed Orders = Linked Orders, সাথে নিজের লিডে Telesales সোর্সে নিজের তৈরি অর্ডার (যেকোনো স্ট্যাটাস)।"}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
