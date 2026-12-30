@@ -17,6 +17,7 @@ const ROUTE_ACCESS: Rule[] = [
   { prefix: "/customers", roles: ["admin", "manager", "staff"], permission: "can_view_orders" },
   { prefix: "/complaints", roles: ["admin", "manager", "staff"], permission: "can_manage_orders" },
   { prefix: "/telesales", roles: ["admin", "manager", "staff"], permission: "can_manage_telesales" },
+  { prefix: "/leads", roles: ["admin", "manager", "staff"], permission: "can_manage_telesales" },
   { prefix: "/marketing", roles: ["admin", "manager", "staff"], permission: "can_manage_marketing" },
   { prefix: "/facebook-orders", roles: ["admin", "manager", "staff"], permission: "can_view_orders" },
   { prefix: "/products", roles: ["admin", "manager", "staff"], permission: "can_manage_products" },
