@@ -40,6 +40,7 @@ import { TelesalesPnLReport } from "@/components/telesales-pnl-report";
 import { TeleTemplatesSettings } from "@/components/tele-templates-settings";
 import { DuplicateCleaner } from "@/components/telesales-dedupe";
 import { TeleSmsBulk, TeleSmsButton } from "@/components/sms-tools";
+import { TeleLookupPanel } from "@/components/tele-lookup";
 import { CustomerPager } from "@/components/customers/CustomerPager";
 import { ActivityBadge, ActivityList } from "@/components/customer-activity";
 import { activityKey, useActivitySummaries, useLogContact } from "@/lib/customer-activity";
@@ -325,6 +326,7 @@ function TelesalesPage() {
       <div className="flex flex-wrap items-center gap-2">
         <TeleSmsBulk selected={selected} staffId={assignedToFilter} />
       </div>
+      <TeleLookupPanel search={search} />
       {selected.size > 0 && (
         <div className="sticky top-0 z-40 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-y shadow-sm flex items-center gap-2 flex-wrap text-sm">
           <span className="font-medium">{selected.size} selected</span>
