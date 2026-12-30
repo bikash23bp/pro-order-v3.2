@@ -11,6 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CustomerPager } from "@/components/customers/CustomerPager";
+import { TelesalesReport } from "@/components/telesales-report";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LeadImportDialog } from "@/components/LeadImportDialog";
 import { SmsComposer, SmsHistoryButton, TeleSmsButton } from "@/components/sms-tools";
 import { ActivityBadge } from "@/components/customer-activity";
@@ -19,13 +21,27 @@ import { bulkCreateFollowUpTasks } from "@/lib/customers.functions";
 
 export const Route = createFileRoute("/_app/leads")({
   head: () => ({ meta: [{ title: "Lead Hub — OMS" }] }),
-  component: LeadHub,
+  component: LeadPage,
 });
+
+function LeadPage() {
+  return (
+    <Tabs defaultValue="board">
+      <TabsList>
+        <TabsTrigger value="board">Workboard</TabsTrigger>
+        <TabsTrigger value="report">Report</TabsTrigger>
+      </TabsList>
+      <TabsContent value="board" className="mt-4"><LeadHub /></TabsContent>
+      <TabsContent value="report" className="mt-4"><TelesalesReport lead /></TabsContent>
+    </Tabs>
+  );
+}
 
 const db = supabase as any;
 const STATUS: Record<string, string> = {
   new: "নতুন", not_received: "ধরেনি", phone_off: "ফোন বন্ধ", later: "পরে নেবে",
-  interested: "আগ্রহী", not_interested: "আগ্রহী না", ordered: "অর্ডার করেছে",
+  interested: "আগ্রহী", not_interested: "আগ্রহী না", complete: "Complete", hold: "Hold",
+  fraud: "Fraud", call_back: "Call Back", ordered: "অর্ডার করেছে",
 };
 const field = "h-9 rounded-md border bg-background px-2 text-sm";
 
@@ -134,6 +150,12 @@ function LeadHub() {
     if (!window.confirm(`${picked.size} টি লিড স্থায়ীভাবে মুছবেন?`)) return;
     void overPicked((ids) => db.from("leads").delete().in("id", ids).select("id"), "টি মুছে ফেলা হয়েছে");
   };
+  const contact = (r: Row, action: "call" | "whatsapp") => {
+    void logContact(r.phone, action);
+    void db.rpc("lead_contact", { _id: r.id, _action: action }).then(({ error }: { error: any }) => {
+      if (error) toast.error(`রিপোর্টে গোনা হয়নি: ${error.message}`);
+    });
+  };
   const act = async (r: Row, status: string | null, note: string | null = null) => {
     const { error } = await db.rpc("lead_action", { _id: r.id, _status: status, _note: note });
     if (error) return toast.error(error.message);
@@ -222,10 +244,10 @@ function LeadHub() {
             {r.note && <div className="text-xs">নোট: {r.note}</div>}
             <div className="flex flex-wrap items-center gap-1 pt-1">
               <Button size="sm" variant="outline" asChild>
-                <a href={`tel:${r.phone}`} onClick={() => logContact(r.phone, "call")}><Phone className="h-4 w-4" /></a>
+                <a href={`tel:${r.phone}`} onClick={() => contact(r, "call")}><Phone className="h-4 w-4" /></a>
               </Button>
               <Button size="sm" variant="outline" asChild>
-                <a href={`https://wa.me/88${r.phone}`} target="_blank" rel="noreferrer" onClick={() => logContact(r.phone, "whatsapp")}><MessageCircle className="h-4 w-4" /></a>
+                <a href={`https://wa.me/88${r.phone}`} target="_blank" rel="noreferrer" onClick={() => contact(r, "whatsapp")}><MessageCircle className="h-4 w-4" /></a>
               </Button>
               {r.facebook_url && /^https?:\/\/|^(www\.)?(facebook|fb|m\.me)/i.test(r.facebook_url) && (
                 <Button size="sm" variant="outline" asChild>
@@ -239,7 +261,7 @@ function LeadHub() {
               </Button>
             </div>
             <div className="flex flex-wrap gap-1">
-              {["not_received", "phone_off", "later", "interested", "not_interested"].map((k) => (
+              {["not_received", "phone_off", "later", "call_back", "complete", "hold", "fraud", "interested", "not_interested"].map((k) => (
                 <Button key={k} size="sm" variant={r.status === k ? "default" : "outline"} className="h-7 text-xs" onClick={() => act(r, k)}>{STATUS[k]}</Button>
               ))}
               <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { const n = window.prompt("নোট", r.note ?? ""); if (n !== null) void act(r, null, n); }}>নোট</Button>
