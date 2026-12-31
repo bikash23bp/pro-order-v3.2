@@ -30,6 +30,7 @@ import {
 import { DuplicateBadge } from "@/components/orders/DuplicateBadge";
 import { CancelReasonDialog } from "@/components/orders/CancelReasonDialog";
 import { OrderCustomerBadges } from "@/components/customers/CustomerBadges";
+import { SteadfastBadge } from "@/components/steadfast-badge";
 import { CustomerPager } from "@/components/customers/CustomerPager";
 import { listAllTagsByPhone, normalizePhoneKey, CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { getDuplicatePhones } from "@/lib/duplicates.functions";
@@ -2200,6 +2201,7 @@ function OrdersPage() {
                 return (
                   <div key={r.id} className={ringClass}>
                     <OrderCustomerBadges phone={r.customer_phone} wholesale={r.customer_type === "wholesale"} />
+                    <SteadfastBadge orderId={r.id} consignmentId={r.consignment_id} courierStatus={(r as any).courier_status} />
                     {blockReason && (
                       <div
                         className="flex items-center gap-2 px-3 py-1.5 rounded-t-md bg-red-600/15 border border-red-600/40 text-red-700 dark:text-red-300 text-xs font-semibold"
