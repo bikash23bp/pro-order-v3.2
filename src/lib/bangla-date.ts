@@ -5,12 +5,20 @@
  */
 const MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 
+// Bangladesh is always UTC+6, whatever the clock zone of the device says.
+const dhaka = (d: Date) => new Date(d.getTime() + 6 * 3600_000);
+
 const bn = (value: string | number) => String(value).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
-export const banglaDate = (d: Date) => `${bn(d.getDate())} ${MONTHS[d.getMonth()]} ${bn(d.getFullYear())}`;
+export const banglaDate = (date: Date) => {
+  const d = dhaka(date);
+  return `${bn(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${bn(d.getUTCFullYear())}`;
+};
 
-export const banglaTime = (d: Date) =>
-  `${bn(d.getHours() % 12 || 12)}:${bn(String(d.getMinutes()).padStart(2, "0"))} ${d.getHours() < 12 ? "AM" : "PM"}`;
+export const banglaTime = (date: Date) => {
+  const d = dhaka(date);
+  return `${bn(d.getUTCHours() % 12 || 12)}:${bn(String(d.getUTCMinutes()).padStart(2, "0"))} ${d.getUTCHours() < 12 ? "AM" : "PM"}`;
+};
 
 type Method = "toLocaleDateString" | "toLocaleTimeString" | "toLocaleString";
 
@@ -19,7 +27,8 @@ function patch(method: Method, format: (d: Date, o?: Intl.DateTimeFormatOptions)
   Date.prototype[method] = function (this: Date, locales?: any, options?: Intl.DateTimeFormatOptions) {
     // Only plain display calls. Anything asking for another locale or a time zone is left alone.
     const plain = locales === undefined || locales === "en-US" || (Array.isArray(locales) && !locales.length);
-    if (!plain || options?.timeZone || Number.isNaN(this.getTime())) return original.call(this, locales, options);
+    if (options?.timeZone || Number.isNaN(this.getTime())) return original.call(this, locales, options);
+    if (!plain) return original.call(this, locales, { ...options, timeZone: "Asia/Dhaka" });
     return format(this, options);
   };
 }
