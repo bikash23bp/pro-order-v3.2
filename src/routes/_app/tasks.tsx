@@ -21,7 +21,6 @@ import {
   BarChart3, UserX, User2, Phone, ExternalLink, Check, ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
 import { CustomerProfileDialog } from "@/components/customers/CustomerProfileDialog";
 import { BlockCustomerDialog } from "@/components/customers/BlockCustomerDialog";
 
@@ -385,9 +384,9 @@ function TasksPage() {
                           <UserCircle2 className="h-3 w-3" />
                           By <span className="font-medium text-foreground/80">{assigner?.display_name ?? "—"}</span>
                         </span>
-                        <span>· {format(new Date(t.created_at), "dd MMM, p")}</span>
+                        <span>· {new Date(t.created_at).toLocaleString()}</span>
                         {t.completed_at && (
-                          <span className="text-emerald-400">· Completed {format(new Date(t.completed_at), "dd MMM, p")}</span>
+                          <span className="text-emerald-400">· Completed {new Date(t.completed_at).toLocaleString()}</span>
                         )}
                       </div>
                     </div>

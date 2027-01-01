@@ -16,7 +16,6 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, ClipboardCheck, Loader2, UserCircle2, History, RefreshCw, UserX, User2, Phone, ShoppingBag, Check, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
 import { CustomerProfileDialog } from "@/components/customers/CustomerProfileDialog";
 import { CustomerTagPicker } from "@/components/customers/CustomerTagPicker";
 import { BlockCustomerDialog } from "@/components/customers/BlockCustomerDialog";
@@ -295,7 +294,7 @@ function TaskDetailPage() {
           <div>
             <h1 className="text-lg font-semibold leading-tight">{task.title}</h1>
             <p className="text-[11px] text-muted-foreground">
-              Created {format(new Date(task.created_at), "dd MMM yyyy, p")}
+              Created {new Date(task.created_at).toLocaleString()}
             </p>
           </div>
         </div>
@@ -426,7 +425,7 @@ function TaskDetailPage() {
 
             {task.completed_at && (
               <div className="text-xs text-emerald-400">
-                Completed {format(new Date(task.completed_at), "dd MMM yyyy, p")}
+                Completed {new Date(task.completed_at).toLocaleString()}
               </div>
             )}
           </CardContent>
@@ -467,7 +466,7 @@ function TaskDetailPage() {
                     <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-primary/70 border border-background" />
                     <div className="text-sm">{label}</div>
                     <div className="text-[11px] text-muted-foreground">
-                      {format(new Date(h.created_at), "dd MMM yyyy, p")}
+                      {new Date(h.created_at).toLocaleString()}
                     </div>
                   </li>
                 );
@@ -539,7 +538,7 @@ function TaskDetailPage() {
                   <span>Total orders: <span className="text-foreground font-medium">{customerHistoryQuery.data!.count}</span></span>
                   <span>Total spend: <span className="text-foreground font-medium">৳{customerHistoryQuery.data!.totalSpend.toLocaleString()}</span></span>
                   {customerHistoryQuery.data!.lastOrderAt && (
-                    <span>Last order: <span className="text-foreground font-medium">{format(new Date(customerHistoryQuery.data!.lastOrderAt), "dd MMM yyyy")}</span></span>
+                    <span>Last order: <span className="text-foreground font-medium">{new Date(customerHistoryQuery.data!.lastOrderAt).toLocaleDateString()}</span></span>
                   )}
                 </div>
                 <Table>
@@ -556,7 +555,7 @@ function TaskDetailPage() {
                     {customerHistoryQuery.data!.rows.map((o) => (
                       <TableRow key={o.id}>
                         <TableCell className="font-medium">#{o.order_number}</TableCell>
-                        <TableCell className="text-xs">{format(new Date(o.created_at), "dd MMM yyyy, p")}</TableCell>
+                        <TableCell className="text-xs">{new Date(o.created_at).toLocaleString()}</TableCell>
                         <TableCell><Badge variant="outline" className="text-[10px]">{o.status}</Badge></TableCell>
                         <TableCell className="text-right">৳{Number(o.total_amount || 0).toLocaleString()}</TableCell>
                         <TableCell>
@@ -621,7 +620,7 @@ function NotesEditor({ taskId, initialValue, disabled }: { taskId: string; initi
     const entry = draft.trim();
     if (!entry) return;
     setSaving(true);
-    const stamp = format(new Date(), "dd MMM yyyy, p");
+    const stamp = new Date().toLocaleString();
     const block = `[${stamp}] ${entry}`;
     const next = existing ? `${block}\n\n${existing}` : block;
     const { error } = await supabase

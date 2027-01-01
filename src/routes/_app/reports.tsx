@@ -716,7 +716,7 @@ function ReturnedOrdersCard({
                   <div className="font-medium">{o.customer_name}</div>
                   <div className="text-xs text-muted-foreground">{o.customer_phone}</div>
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">{format(new Date(o.created_at), "MMM d, yyyy")}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString()}</TableCell>
                 <TableCell className="text-right">৳ {Number(o.total_amount).toFixed(2)}</TableCell>
                 <TableCell className="text-right text-rose-500">৳ {perOrderCost.toFixed(2)}</TableCell>
               </TableRow>
