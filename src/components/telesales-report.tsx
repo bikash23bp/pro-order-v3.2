@@ -452,7 +452,7 @@ export function TelesalesReport({ lead = false }: { lead?: boolean }) {
                         <TableCell>{it.customer_name}</TableCell>
                         <TableCell className="font-mono text-xs">{it.customer_phone}</TableCell>
                         <TableCell><Badge variant="outline" className="text-xs">{it.status}</Badge></TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{format(new Date(it.created_at), "MMM d")}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{new Date(it.created_at).toLocaleDateString()}</TableCell>
                         <TableCell className="text-right tabular-nums">৳ {it.total_amount.toFixed(0)}</TableCell>
                       </TableRow>
                     ) : (
