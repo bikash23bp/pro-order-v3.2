@@ -371,7 +371,8 @@ function LeadHub() {
                         else if (href.startsWith("/orders/new")) {
                           // a lead is not a TeleSales assignment, so open the order form without that link
                           e.preventDefault();
-                          void navigate({ to: "/orders/new", search: { name: r.name ?? "", phone: r.phone, address: r.address ?? "", source: "telesales" } });
+                          void db.rpc("lead_order_start", { _id: r.id }).then(({ error }: { error: any }) => { if (error) toast.error(error.message); });
+                          void navigate({ to: "/orders/new", search: { name: r.name ?? "", phone: r.phone, address: r.address ?? "", source: "leadhub" } });
                         }
                       }}
                     >

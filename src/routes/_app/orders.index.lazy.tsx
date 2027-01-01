@@ -12,6 +12,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { bulkSendToCourier, COURIER_PROVIDERS, type CourierProvider } from "@/lib/courier-bulk.functions";
 import { toast } from "sonner";
+import { LeadHubAssign } from "@/components/lead-hub-assign";
 import { supabase } from "@/integrations/supabase/client";
 import { toAsciiDigits, normalizeBDPhone } from "@/lib/phone-paste";
 import { useAuth } from "@/hooks/use-auth";
@@ -2036,6 +2037,10 @@ function OrdersPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <LeadHubAssign
+              customers={() => rows.filter((r) => selected.has(r.id)).map((r) => ({ name: r.customer_name, phone: r.customer_phone, address: r.customer_address }))}
+              onDone={() => setSelected(new Set())}
+            />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" className="text-foreground" disabled={!!courierBusy}>

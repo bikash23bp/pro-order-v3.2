@@ -237,7 +237,7 @@ function NewOrderPage() {
       if (def) setCourierId(def.id);
       const srcs = (s ?? []) as Source[];
       setSources(srcs);
-      const preferName = search.source === "telesales" ? "TeleSales" : "Unknown";
+      const preferName = search.source === "leadhub" ? "Lead Hub" : search.source === "telesales" ? "TeleSales" : "Unknown";
       const preferred = srcs.find((x) => x.name.toLowerCase() === preferName.toLowerCase());
       if (preferred) setSourceId(preferred.id);
       else if (srcs[0]) setSourceId(srcs[0].id);
