@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { StatusCards } from "@/components/status-cards";
 import {
   Loader2, Search, UserPlus, PhoneOff, PhoneMissed, Clock3, ShieldAlert,
   PhoneCall, Plus, History, MapPin, Phone, Upload, MessageCircle, StickyNote, Save, UserCog,
@@ -364,24 +365,14 @@ function TelesalesPage() {
       )}
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-3">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="w-full overflow-x-auto">
-            <TabsList className="h-auto flex-wrap justify-start">
-              {STATUS_KEYS.map((s) => (
-                <TabsTrigger key={s} value={s} className="capitalize">
-                  {STATUS_LABEL[s]} ({s === "order" && assignedToFilter !== null ? orderCountQ.data ?? (orderCountQ.isError ? counts[s] ?? 0 : "…") : counts[s] ?? 0})
-                </TabsTrigger>
-              ))}
-              {ACTION_KEYS.map((k) => {
-                const M = ACTION_META[k];
-                return (
-                  <TabsTrigger key={k} value={k}>
-                    <M.icon className={`h-3.5 w-3.5 mr-1 ${M.cls}`} />
-                    {M.label} ({counts[k] ?? 0})
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </Tabs>
+          <StatusCards
+            value={tab}
+            onChange={(v) => setTab(v as Tab)}
+            items={[
+              ...STATUS_KEYS.map((s) => ({ key: s, label: STATUS_LABEL[s], count: s === "order" && assignedToFilter !== null ? orderCountQ.data ?? (orderCountQ.isError ? counts[s] ?? 0 : "…") : counts[s] ?? 0 })),
+              ...ACTION_KEYS.map((k) => ({ key: k, label: ACTION_META[k].label, count: counts[k] ?? 0 })),
+            ]}
+          />
 
           <div className="flex-1 flex flex-wrap items-center gap-2 sm:justify-end">
             <div className="relative w-full sm:w-64">

@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { StatusCards } from "@/components/status-cards";
 import { Facebook, Loader2, Search, Upload, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -288,22 +289,14 @@ function LeadHub() {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-3">
-          <Tabs value={unassigned ? "all" : tab} onValueChange={(v) => { setTab(v); if (unassigned) setAssignee("all"); }} className="w-full overflow-x-auto">
-            <TabsList className="h-auto flex-wrap justify-start">
-              {STATUS_TABS.map((t) => (
-                <TabsTrigger key={t.key} value={t.key}>{t.label} ({counts.data?.[t.key] ?? "…"})</TabsTrigger>
-              ))}
-              {ACTIONS.map(({ key }) => {
-                const M = TELE_ACTION_META[key];
-                return (
-                  <TabsTrigger key={key} value={key}>
-                    <M.icon className={`h-3.5 w-3.5 mr-1 ${M.cls}`} />
-                    {M.label} ({counts.data?.[key] ?? "…"})
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </Tabs>
+          <StatusCards
+            value={unassigned ? "all" : tab}
+            onChange={(v) => { setTab(v); if (unassigned) setAssignee("all"); }}
+            items={[
+              ...STATUS_TABS.map((t) => ({ key: t.key, label: t.label, count: counts.data?.[t.key] ?? "…" })),
+              ...ACTIONS.map(({ key }) => ({ key, label: TELE_ACTION_META[key].label, count: counts.data?.[key] ?? "…" })),
+            ]}
+          />
           <div className="flex-1 flex flex-wrap items-center gap-2 sm:justify-end">
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
