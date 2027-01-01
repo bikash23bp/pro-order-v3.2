@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { LeadHubAssign } from "@/components/lead-hub-assign";
 import { Link } from "@tanstack/react-router";
 import {
   Search, Crown, Send, Loader2, Download, X, Repeat, MessageCircle, PhoneCall, ListChecks,
@@ -365,6 +366,7 @@ export function RepeatCustomersTab() {
                 <Button size="sm" variant="outline" onClick={() => { setWaOpen(true); setWaMsg(""); }} disabled={waConfigured === false}>
                   <MessageCircle className="h-4 w-4" /> WhatsApp
                 </Button>
+                <LeadHubAssign customers={() => rows.filter((r) => selected.has(r.phone))} onDone={() => setSelected(new Set())} />
                 <Button size="sm" variant="outline" onClick={() => setTeleOpen(true)}>
                   <PhoneCall className="h-4 w-4" /> Assign to Telesales
                 </Button>

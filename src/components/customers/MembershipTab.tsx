@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { LeadHubAssign } from "@/components/lead-hub-assign";
 import { parseSpreadsheet } from "@/lib/spreadsheet-parse";
 import { Search, Loader2, Upload, Download, FileDown, Pencil, Plus, UserPlus, Trash2, Star, Percent, Save, Send, MessageCircle, PhoneCall, ListChecks, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -585,6 +586,7 @@ export function MembershipTab() {
                 >
                   <MessageCircle className="h-4 w-4" /> WhatsApp
                 </Button>
+                <LeadHubAssign customers={() => rows.filter((r) => selected.has(r.phone))} onDone={() => setSelected(new Set())} />
                 <Button size="sm" variant="outline" onClick={() => setTeleOpen(true)}>
                   <PhoneCall className="h-4 w-4" /> Assign Telesales
                 </Button>

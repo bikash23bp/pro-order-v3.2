@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { LeadHubAssign } from "@/components/lead-hub-assign";
 import { parseSpreadsheet } from "@/lib/spreadsheet-parse";
 import { Search, Crown, Send, Loader2, Upload, Download, FileDown, Pencil, X, MessageCircle, PhoneCall, ListChecks, ShieldAlert } from "lucide-react";
 import { BlockCustomerDialog } from "@/components/customers/BlockCustomerDialog";
@@ -413,6 +414,7 @@ export function AllCustomersTab({ customerType }: { customerType?: "retail" | "w
                 >
                   <MessageCircle className="h-4 w-4" /> WhatsApp
                 </Button>
+                <LeadHubAssign customers={() => rows.filter((r) => selected.has(r.phone))} onDone={() => setSelected(new Set())} />
                 <Button size="sm" variant="outline" onClick={() => setTeleOpen(true)}>
                   <PhoneCall className="h-4 w-4" /> Assign Telesales
                 </Button>
