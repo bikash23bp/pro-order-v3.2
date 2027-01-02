@@ -1,3 +1,4 @@
+import { AddCustomerButton } from "@/components/AddCustomerButton";
 import { createFileRoute, useSearch, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { z } from "zod";
@@ -56,6 +57,7 @@ function CustomersPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">Manage your customer base, repeat buyers, tagged segments and membership program.</p>
       </div>
+      <div><AddCustomerButton target="telesales" /></div>
       <button className="text-sm underline" onClick={() => navigate({ search: { tab: tab === "blocked" ? "all" : "blocked" } })}>
         {tab === "blocked" ? "← সব কাস্টমার" : "এসাইন ব্লক তালিকা"}
       </button>
