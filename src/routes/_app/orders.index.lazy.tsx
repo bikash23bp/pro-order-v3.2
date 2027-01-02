@@ -32,6 +32,8 @@ import { DuplicateBadge } from "@/components/orders/DuplicateBadge";
 import { CancelReasonDialog } from "@/components/orders/CancelReasonDialog";
 import { OrderCustomerBadges } from "@/components/customers/CustomerBadges";
 import { SteadfastBadge } from "@/components/steadfast-badge";
+import { OrderCardExtras, OrderLogDialog } from "@/components/order-log";
+import { useLogContact } from "@/lib/customer-activity";
 import { CustomerPager } from "@/components/customers/CustomerPager";
 import { listAllTagsByPhone, normalizePhoneKey, CUSTOMER_TAGS, TAG_LABEL, type CustomerTag } from "@/lib/tags.functions";
 import { getDuplicatePhones } from "@/lib/duplicates.functions";
@@ -330,6 +332,8 @@ function OrdersPage() {
   const { isAdmin, session } = useAuth();
   const { desktopTemplate, mobileTemplate } = useOrderTemplate();
   const search = useSearch({ from: "/_app/orders/" });
+  const logContact = useLogContact();
+  const [logOrder, setLogOrder] = useState<any>(null);
   const navigate = useNavigate({ from: "/_app/orders/" });
   const queryClient = useQueryClient();
   const statusReconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2204,9 +2208,26 @@ function OrdersPage() {
                   ? "rounded-md ring-2 ring-red-500/60"
                   : undefined;
                 return (
-                  <div key={r.id} className={ringClass}>
+                  <div
+                    key={r.id}
+                    className={ringClass}
+                    onClickCapture={(e) => {
+                      const el = e.target as HTMLElement;
+                      const href = el.closest("a")?.getAttribute("href") ?? "";
+                      // remember who pressed Call / WhatsApp on this card
+                      if (href.startsWith("tel:")) void logContact(r.customer_phone, "call");
+                      else if (href.startsWith("https://wa.me/")) void logContact(r.customer_phone, "whatsapp");
+                      // tapping the customer's name opens the full log
+                      else if (r.customer_name && el.textContent?.trim() === r.customer_name.trim()) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setLogOrder(r);
+                      }
+                    }}
+                  >
                     <OrderCustomerBadges phone={r.customer_phone} wholesale={r.customer_type === "wholesale"} />
                     <SteadfastBadge orderId={r.id} consignmentId={r.consignment_id} courierStatus={(r as any).courier_status} />
+                    <OrderCardExtras note={r.invoice_note} onOpenLog={() => setLogOrder(r)} />
                     {blockReason && (
                       <div
                         className="flex items-center gap-2 px-3 py-1.5 rounded-t-md bg-red-600/15 border border-red-600/40 text-red-700 dark:text-red-300 text-xs font-semibold"
@@ -2264,6 +2285,7 @@ function OrdersPage() {
                 Showing {startIndex + 1} to {Math.min(startIndex + limit, totalCount)} of {totalCount} orders
               </div>
               <CustomerPager page={safePage} totalPages={totalPages} onChange={goToPage} />
+              {logOrder && <OrderLogDialog order={logOrder} onClose={() => setLogOrder(null)} />}
             </div>
           )}
         </CardContent>
