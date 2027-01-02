@@ -16,6 +16,7 @@ export type WooOrder = {
   shipping_total: string;
   discount_total: string;
   date_created: string;
+  date_created_gmt?: string;
   billing: {
     first_name: string;
     last_name: string;
@@ -40,6 +41,12 @@ export type WooOrder = {
   customer_note: string;
   meta_data?: Array<{ key?: string; value?: unknown; display_key?: string; display_value?: unknown }>;
 };
+
+/** Woo sends no zone: prefer the GMT field; date_created is Bangladesh local time. */
+function wooCreatedIso(o: { date_created?: string; date_created_gmt?: string }): string | undefined {
+  if (o.date_created_gmt) return `${o.date_created_gmt}Z`;
+  return o.date_created ? `${o.date_created}+06:00` : undefined;
+}
 
 function wooCustomFieldValue(o: { meta_data?: Array<{ key?: string; value?: unknown; display_key?: string; display_value?: unknown }> }): string {
   const meta = o.meta_data ?? [];
@@ -362,7 +369,7 @@ export async function syncWooOrdersAll(
         const phone = (b.phone ?? "").trim() || "—";
 
         if (existingSet.has(String(o.id))) {
-          await deleteObsoleteIncompleteOrders(supabase, s.id, phone, o.date_created);
+          await deleteObsoleteIncompleteOrders(supabase, s.id, phone, wooCreatedIso(o));
           skipped++;
           continue;
         }
@@ -420,7 +427,7 @@ export async function syncWooOrdersAll(
             source: "woocommerce",
             source_site_id: s.id,
             external_order_id: String(o.id),
-            created_at: o.date_created || undefined,
+            created_at: wooCreatedIso(o),
             invoice_note: wooInvoiceNote(o),
             internal_note: unmatchedBlock || null,
           })
@@ -452,7 +459,7 @@ export async function syncWooOrdersAll(
         // tracker for this site before this Woo order, the real order makes it
         // obsolete. Older Woo orders must not remove new abandoned carts.
         try {
-          await deleteObsoleteIncompleteOrders(supabase, s.id, phone, o.date_created);
+          await deleteObsoleteIncompleteOrders(supabase, s.id, phone, wooCreatedIso(o));
         } catch (e) {
           console.error("[woo-sync incomplete cleanup]", e);
         }
