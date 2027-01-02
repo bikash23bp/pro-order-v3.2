@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useLogContact } from "@/lib/customer-activity";
 import { sendCustomSms } from "@/lib/sms.functions";
 
 // Normalize BD phone number to international format (8801XXXXXXXXX) without +
@@ -38,6 +39,7 @@ export function PhoneContactButtons({
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const sendSms = useServerFn(sendCustomSms);
+  const logContact = useLogContact();
 
   const trimmed = (phone || "").trim();
   const disabled = !trimmed;
@@ -86,7 +88,7 @@ export function PhoneContactButtons({
           {disabled ? (
             <span><Phone className="h-4 w-4" /></span>
           ) : (
-            <a href={`tel:${trimmed}`}><Phone className="h-4 w-4" /></a>
+            <a href={`tel:${trimmed}`} onClick={() => void logContact(trimmed, "call")}><Phone className="h-4 w-4" /></a>
           )}
         </Button>
         <Button
@@ -101,7 +103,7 @@ export function PhoneContactButtons({
           {disabled ? (
             <span><MessageCircle className="h-4 w-4" /></span>
           ) : (
-            <a href={`https://wa.me/${intl}`} target="_blank" rel="noreferrer">
+            <a href={`https://wa.me/${intl}`} target="_blank" rel="noreferrer" onClick={() => void logContact(trimmed, "whatsapp")}>
               <MessageCircle className="h-4 w-4" />
             </a>
           )}
