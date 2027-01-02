@@ -1,3 +1,4 @@
+import { AddCustomerButton } from "@/components/AddCustomerButton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MemberBadge } from "@/components/MemberBadge";
 import { useEffect, useMemo, useState } from "react";
@@ -292,6 +293,7 @@ function TelesalesPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <AddCustomerButton target="telesales" />
             {canManageTele && (
               <>
                 <Button variant="outline" onClick={() => setImportOpen(true)}>
