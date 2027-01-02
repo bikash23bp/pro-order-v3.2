@@ -1,3 +1,4 @@
+import { AddCustomerButton } from "@/components/AddCustomerButton";
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -251,6 +252,7 @@ function LeadHub() {
           <h1 className="text-2xl font-bold">Lead Hub</h1>
           <p className="text-sm text-muted-foreground">Manage assigned leads, calls, and order conversions.</p>
         </div>
+        <AddCustomerButton target="lead" />
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2">
             <select className="h-9 rounded-md border bg-background px-2 text-sm" value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
