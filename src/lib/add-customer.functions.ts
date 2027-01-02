@@ -25,7 +25,7 @@ export const addMyCustomer = createServerFn({ method: "POST" })
     const address = data.address || null;
     const check = (error: { message: string } | null) => { if (error) throw new Error(error.message); };
 
-    const { data: orders, error: oErr } = await db.from("orders").select("id").ilike("phone", like).limit(1);
+    const { data: orders, error: oErr } = await db.from("orders").select("id").ilike("customer_phone", like).limit(1);
     check(oErr);
     if (orders?.length) throw new Error("এই নম্বরে আগে অর্ডার আছে, তাই নতুন কাস্টমার নয়");
 
