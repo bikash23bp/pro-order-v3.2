@@ -90,6 +90,7 @@ export type OrderForTemplate = {
   consignment_id: string | null;
   tracking_url: string | null;
   internal_note: string | null;
+  invoice_note?: string | null;
   preorder: boolean | null;
   order_items: Array<{
     quantity: number;
@@ -328,6 +329,16 @@ function ItemsList({ order, dense = false }: { order: OrderForTemplate; dense?: 
   );
 }
 
+function ShippingNote({ order }: { order: OrderForTemplate }) {
+  const note = order.invoice_note?.trim();
+  if (!note) return null;
+  return (
+    <div className="rounded-md bg-sky-500/10 px-2 py-1 text-xs whitespace-pre-wrap break-words">
+      🚚 <b>শিপিং নোট:</b> {note}
+    </div>
+  );
+}
+
 function InternalNoteBlock({ order, actions }: { order: OrderForTemplate; actions: OrderTemplateActions }) {
   if (order.internal_note) {
     return (
@@ -487,6 +498,7 @@ function DesktopCardPremium(p: OrderTemplateProps) {
           <div className="text-xs text-muted-foreground line-clamp-2">{order.customer_address}</div>
           <ItemsList order={order} />
           <InternalNoteBlock order={order} actions={actions} />
+          <ShippingNote order={order} />
         </div>
         <div className="space-y-2 text-xs md:border-l md:border-border/40 md:pl-4 min-w-0">
           <div>
@@ -534,6 +546,7 @@ function DesktopCardCompact(p: OrderTemplateProps) {
         </div>
         <div className="mt-1">
           <PlainNoteBlock order={order} actions={actions} />
+          <ShippingNote order={order} />
         </div>
       </div>
       <div className="hidden xl:block text-[11px] text-muted-foreground w-32 truncate shrink-0">
@@ -570,6 +583,7 @@ function DesktopTableClassic(p: OrderTemplateProps) {
       <StatusSelect order={order} actions={actions} size="sm" />
       <PriceBreakdown order={order} className="font-bold tabular-nums text-right" />
       <ActionRow {...p} size="sm" />
+      <div className="col-span-full empty:hidden"><ShippingNote order={order} /></div>
     </div>
   );
 }
@@ -605,6 +619,7 @@ function DesktopSplitPanel(p: OrderTemplateProps) {
         <ItemsList order={order} />
         <CourierBlock order={order} flags={flags} />
         <InternalNoteBlock order={order} actions={actions} />
+        <ShippingNote order={order} />
         <div className="flex justify-end pt-2 border-t border-border/40">
           <ActionRow {...p} />
         </div>
@@ -641,6 +656,7 @@ function DesktopDarkLuxury(p: OrderTemplateProps) {
             <CourierBlock order={order} flags={flags} />
           </div>
           <InternalNoteBlock order={order} actions={actions} />
+          <ShippingNote order={order} />
           <div className="text-[11px] text-slate-400 truncate">
             By {flags.creatorLabel}
             {flags.editorLabel && <span> · ✎ {flags.editorLabel}</span>}
@@ -677,6 +693,7 @@ function DesktopMinimalLine(p: OrderTemplateProps) {
         <PriceBreakdown order={order} className="font-semibold tabular-nums w-20 text-right shrink-0" />
         <ActionRow {...p} size="sm" />
       </div>
+      <ShippingNote order={order} />
       {order.internal_note && (
         <div className="mt-2 ml-24 text-xs text-amber-700 dark:text-amber-300">
           <StickyNote className="h-3 w-3 inline mr-1" />{order.internal_note}
@@ -714,6 +731,7 @@ function MobileStack(p: OrderTemplateProps) {
         <ItemsList order={order} />
         <CourierBlock order={order} flags={flags} />
         <PlainNoteBlock order={order} actions={actions} />
+        <ShippingNote order={order} />
         <CreatorEditorLine flags={flags} />
       </div>
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-border/40 bg-muted/20">
@@ -742,6 +760,7 @@ function MobileCompact(p: OrderTemplateProps) {
         <StatusSelect order={order} actions={actions} size="sm" />
         <ActionRow {...p} size="sm" />
       </div>
+      <ShippingNote order={order} />
       {order.internal_note && (
         <div className="mt-2 text-[11px] rounded bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-100 px-2 py-1">
           <StickyNote className="h-3 w-3 inline mr-1" />{order.internal_note}
@@ -799,6 +818,7 @@ function MobilePhoto(p: OrderTemplateProps) {
         <div className="text-xs text-muted-foreground">{order.customer_phone}</div>
         <ItemsList order={order} dense />
         <InternalNoteBlock order={order} actions={actions} />
+        <ShippingNote order={order} />
         <CreatorEditorLine flags={flags} />
         <div className="flex items-center justify-between pt-2 border-t border-border/40">
           <span className="text-[10px] text-muted-foreground">{formatOrderDate(order.created_at)}</span>
@@ -834,6 +854,7 @@ function MobileTicket(p: OrderTemplateProps) {
         <>
           <div className="border-t border-dashed border-border my-2" />
           <InternalNoteBlock order={order} actions={actions} />
+          <ShippingNote order={order} />
         </>
       )}
       <div className="border-t border-dashed border-border my-2" />
@@ -869,6 +890,7 @@ function MobileBold(p: OrderTemplateProps) {
       </div>
       <ItemsList order={order} dense />
       <InternalNoteBlock order={order} actions={actions} />
+      <ShippingNote order={order} />
       <CreatorEditorLine flags={flags} className="mt-2" />
       <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/40">
         <span className="text-[10px] text-muted-foreground">{formatOrderDate(order.created_at)}</span>
@@ -896,6 +918,7 @@ function MobileGlass(p: OrderTemplateProps) {
         <ItemsList order={order} dense />
         <CourierBlock order={order} flags={flags} />
         <InternalNoteBlock order={order} actions={actions} />
+        <ShippingNote order={order} />
         <div className="flex items-center justify-between pt-2 border-t border-border/40">
           <StatusSelect order={order} actions={actions} size="sm" />
           <ActionRow {...p} size="sm" />
