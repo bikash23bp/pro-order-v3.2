@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Loader2, Truck } from "lucide-react";
+import { FileText, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVITY_LABEL, activityKey } from "@/lib/customer-activity";
@@ -90,19 +90,13 @@ export function OrderLogDialog({ order, onClose }: { order: Order; onClose: () =
   );
 }
 
-/** Shipping note and the log button shown on every order card. */
-export function OrderCardExtras({ note, onOpenLog }: { note: string | null | undefined; onOpenLog: () => void }) {
+/** The log button shown on every order card. */
+export function OrderCardExtras({ onOpenLog }: { onOpenLog: () => void }) {
   return (
-    <div className="flex flex-wrap items-start gap-2 px-2 py-1">
+    <div className="px-2 py-1">
       <button type="button" onClick={(e) => { e.stopPropagation(); onOpenLog(); }} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]">
         <FileText className="h-3 w-3" /> পুরো লগ
       </button>
-      {note?.trim() && (
-        <div className="flex min-w-0 flex-1 items-start gap-1 rounded-md bg-sky-500/10 px-2 py-0.5 text-xs">
-          <Truck className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-          <span className="whitespace-pre-wrap break-words"><b>শিপিং নোট:</b> {note.trim()}</span>
-        </div>
-      )}
     </div>
   );
 }
