@@ -2227,7 +2227,7 @@ function OrdersPage() {
                   >
                     <OrderCustomerBadges phone={r.customer_phone} wholesale={r.customer_type === "wholesale"} />
                     <SteadfastBadge orderId={r.id} consignmentId={r.consignment_id} courierStatus={(r as any).courier_status} />
-                    <OrderCardExtras note={r.invoice_note} onOpenLog={() => setLogOrder(r)} />
+                    <OrderCardExtras onOpenLog={() => setLogOrder(r)} />
                     {blockReason && (
                       <div
                         className="flex items-center gap-2 px-3 py-1.5 rounded-t-md bg-red-600/15 border border-red-600/40 text-red-700 dark:text-red-300 text-xs font-semibold"
