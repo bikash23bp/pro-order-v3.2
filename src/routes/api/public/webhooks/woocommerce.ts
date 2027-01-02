@@ -340,7 +340,10 @@ export const Route = createFileRoute("/api/public/webhooks/woocommerce")({
         const discount = Number(payload.discount_total || 0);
         const delivery = Number(payload.shipping_total || 0);
         const status = mapStatus(payload.status);
-        const wooCreatedAt = payload.date_created ?? payload.date_created_gmt ?? null;
+        // Woo sends no zone: prefer the GMT field; date_created is the shop's local (Bangladesh) time.
+        const wooCreatedAt = payload.date_created_gmt
+          ? `${payload.date_created_gmt}Z`
+          : payload.date_created ? `${payload.date_created}+06:00` : null;
 
         // Match WC line items to local products: external Woo ID map → SKU → fallback SKU → name.
         const sitePrefix = `woo-${sourceSiteId.slice(0, 8)}-`;
